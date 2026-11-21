@@ -53,3 +53,7 @@
 {"timestamp":"2026-11-19T23:06:09.8606525+09:00","action":"move","task_id":15,"detail":"backlog -\u003e done"}
 {"timestamp":"2026-11-19T23:06:09.9791586+09:00","action":"create","task_id":23,"detail":"7b 実機確認(検索・Leap・migemo)"}
 {"timestamp":"2026-11-20T18:59:39.0621276+09:00","action":"move","task_id":23,"detail":"in-progress -\u003e done"}
+{"timestamp":"2026-11-21T20:21:12.7933867+09:00","action":"create","task_id":24,"detail":"dirsizer 1: 選択フォルダのサイズ計算"}
+{"timestamp":"2026-11-21T20:21:12.9355727+09:00","action":"create","task_id":25,"detail":"dirsizer 2: 列にフォルダサイズとサイズ順ソート"}
+{"timestamp":"2026-11-21T20:21:13.075726+09:00","action":"create","task_id":26,"detail":"dirsizer 3: JobEngine の事前走査を並列化"}
+{"timestamp":"2026-11-21T20:21:13.2012084+09:00","action":"create","task_id":27,"detail":"dirsizer 4: 増減フォルダ表示(dirsizer-index 連携)"}
