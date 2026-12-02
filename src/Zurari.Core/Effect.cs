@@ -148,6 +148,13 @@ public abstract record Effect
     public sealed record OpenWithDefaultApp(string Path) : Effect;
 
     /// <summary>
+    /// Hands <paramref name="Paths"/> to kbddnd, which lets the user pick a window from the keyboard
+    /// and drops them on it. Fire and forget: how it ended comes back, if at all, as
+    /// <see cref="Msg.NoticeRaised"/>.
+    /// </summary>
+    public sealed record SendToWindow(ImmutableArray<string> Paths) : Effect;
+
+    /// <summary>
     /// Renames one entry, reporting back as <see cref="Msg.RenameCompleted"/> or
     /// <see cref="Msg.RenameFailed"/>.
     /// </summary>

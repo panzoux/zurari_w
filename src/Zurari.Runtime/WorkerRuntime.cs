@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.ComponentModel;
 using System.Security;
 using System.Text;
 using System.Threading.Channels;
@@ -128,6 +129,12 @@ public sealed class WorkerRuntime : IDisposable
     /// constructor - the UI thread. The caller owns and disposes it.
     /// </summary>
     private readonly Lazy<MigemoService>? _migemo;
+
+    /// <summary>
+    /// Finds kbddnd.exe, or <c>null</c> when there is none. Asked on every send, so dropping the exe in
+    /// place works without a restart; injected so tests never start the real one.
+    /// </summary>
+    private readonly Func<string?> _locateKbdDnd;
 
     private readonly Action<Msg> _post;
     private readonly CancellationTokenSource _cts;
@@ -349,7 +356,8 @@ public sealed class WorkerRuntime : IDisposable
         Func<string, string?>? displayName = null,
         Func<string, int, byte[]?>? shellThumbnail = null,
         TimeSpan? shellThumbnailBudget = null,
-        Lazy<MigemoService>? migemo = null)
+        Lazy<MigemoService>? migemo = null,
+        Func<string?>? locateKbdDnd = null)
     {
         ArgumentNullException.ThrowIfNull(post);
         if (workerCount < 1)
@@ -378,6 +386,8 @@ public sealed class WorkerRuntime : IDisposable
 
         _settingsWriter = Task.Run(RunSettingsWriterAsync);
         _migemo = migemo;
+        _locateKbdDnd = locateKbdDnd
+            ?? (() => KbdDnd.Locate(KbdDnd.CandidateFolders(Environment.GetEnvironmentVariable("PATH"))));
         _migemoReader = Task.Run(() => RunMigemoAsync(_cts.Token));
 
         _workers = new Task[workerCount];
@@ -535,7 +545,45 @@ public sealed class WorkerRuntime : IDisposable
             case Effect.ExpandMigemo expand:
                 _post(new Msg.MigemoExpanded(expand.Word, _migemo?.Value.Expand(expand.Word)));
                 break;
+            case Effect.SendToWindow send:
+                StartSendToWindow(send);
+                break;
         }
+    }
+
+    /// <summary>
+    /// Starts kbddnd on <paramref name="effect"/>'s paths and returns at once: the user may spend as long
+    /// as they like picking a window, and a worker must not sit waiting for them. How it ended is posted
+    /// when it exits.
+    /// </summary>
+    private void StartSendToWindow(Effect.SendToWindow effect)
+    {
+        if (_locateKbdDnd() is not { } exe)
+        {
+            _post(new Msg.NoticeRaised("kbddnd.exe が見つかりません (exe の隣の kbddnd フォルダーか PATH に置いてください)"));
+            return;
+        }
+
+        var token = _cts.Token;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var code = await KbdDnd.RunAsync(exe, ["/list:-"], effect.Paths, token).ConfigureAwait(false);
+                if (KbdDnd.OutcomeFor(code, effect.Paths.Length) is { } outcome)
+                {
+                    _post(outcome);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // The app is closing; kbddnd carries on by itself.
+            }
+            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+            {
+                _post(new Msg.NoticeRaised($"kbddnd を起動できません: {ex.Message}"));
+            }
+        }, CancellationToken.None);
     }
 
     /// <summary>

@@ -57,3 +57,4 @@
 {"timestamp":"2026-11-21T20:21:12.9355727+09:00","action":"create","task_id":25,"detail":"dirsizer 2: 列にフォルダサイズとサイズ順ソート"}
 {"timestamp":"2026-11-21T20:21:13.075726+09:00","action":"create","task_id":26,"detail":"dirsizer 3: JobEngine の事前走査を並列化"}
 {"timestamp":"2026-11-21T20:21:13.2012084+09:00","action":"create","task_id":27,"detail":"dirsizer 4: 増減フォルダ表示(dirsizer-index 連携)"}
+{"timestamp":"2026-12-03T00:37:47.9036013+09:00","action":"create","task_id":28,"detail":"kbddnd 連携: マークしたファイルをキーで別ウィンドウへ送る"}

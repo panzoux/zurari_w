@@ -81,6 +81,18 @@ public class WorkerRuntimeTests
     }
 
     [Fact]
+    public void SendToWindow_without_kbddnd_says_where_to_put_it()
+    {
+        var queue = new ConcurrentQueue<Msg>();
+        using var runtime = new WorkerRuntime(
+            queue.Enqueue, settings: new UserSettingsStore(IsolatedSettings.NewDirectory()), locateKbdDnd: () => null);
+        runtime.Submit(new Effect.SendToWindow([@"C:\here\a.txt"]));
+
+        var notice = Assert.IsType<Msg.NoticeRaised>(WaitForMsg(queue, TimeSpan.FromSeconds(10)));
+        Assert.Contains("kbddnd.exe が見つかりません", notice.Message);
+    }
+
+    [Fact]
     public void ReadDirectory_of_nonexistent_path_reports_failure_with_column_index()
     {
         var dir = Path.Combine(Path.GetTempPath(), "zurari-does-not-exist-" + Guid.NewGuid());

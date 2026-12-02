@@ -252,6 +252,7 @@ public static partial class Transition
             Msg.SwapPanes => SwapPanes(state),
             Msg.SyncToOtherPane => SyncToOtherPane(state),
             Msg.CopyToOtherPane m => CopyToOtherPane(state, m.IsMove),
+            Msg.SendToWindow => SendToWindow(state),
             Msg.BeginSearch => BeginSearch(state),
             Msg.SearchTextChanged m => ChangeSearch(state, q => q.WithText(m.Text)),
             Msg.SearchStep m => (SearchStep(state, m.Delta), NoEffects),

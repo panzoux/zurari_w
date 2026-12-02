@@ -190,6 +190,7 @@ public class TransitionProperties
         Gen.Const<Msg>(new Msg.SwapPanes()),
         Gen.Const<Msg>(new Msg.SyncToOtherPane()),
         GenIsMove.Select(m => (Msg)new Msg.CopyToOtherPane(m)),
+        Gen.Const<Msg>(new Msg.SendToWindow()),
         Gen.Const<Msg>(new Msg.BeginSearch()),
         GenQueryText.Select(t => (Msg)new Msg.SearchTextChanged(t)),
         Gen.OneOfConst(1, -1, 0, 3).Select(d => (Msg)new Msg.SearchStep(d)),

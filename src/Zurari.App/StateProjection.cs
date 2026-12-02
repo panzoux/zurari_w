@@ -840,7 +840,7 @@ public static class StateProjection
         var split = state.Panes.Length == 2
             ? "Tab 切替  c/m コピー/移動  o 同期  Shift+O 入替  Ctrl+W 閉じる"
             : "Ctrl+W 分割";
-        return $"/ 検索  F3 Leap    S 並べ替え    Ctrl+Shift+. {hidden}    Ctrl+D ピン留め    {split}";
+        return $"/ 検索  F3 Leap    S 並べ替え    Ctrl+Shift+. {hidden}    Ctrl+D ピン留め    D 他のウィンドウへ送る    {split}";
     }
 
     private static string FieldLabel(SortMode mode) => mode switch

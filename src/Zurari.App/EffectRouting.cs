@@ -65,6 +65,7 @@ public static class EffectRouting
             Effect.CancelJob => EffectTarget.Jobs,
             Effect.ResolveJobConflict => EffectTarget.Jobs,
             Effect.ExpandMigemo => EffectTarget.Runtime,
+            Effect.SendToWindow => EffectTarget.Runtime,
             _ => throw new NotSupportedException($"No executor is wired for {effect.GetType().Name}."),
         };
     }

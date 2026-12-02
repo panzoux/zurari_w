@@ -153,6 +153,23 @@ public static partial class Transition
 
     private const string CannotTransferHere = "ここにはコピー・移動できません";
 
+    /// <summary>The same sources as <see cref="CopyToOtherPane"/>, handed to kbddnd instead of a job.</summary>
+    private static (AppState, IReadOnlyList<Effect>) SendToWindow(AppState state)
+    {
+        if (state.Focused.FocusedColumnOrNull is not { } column)
+        {
+            return (state, NoEffects);
+        }
+
+        if (column.Location.FilesystemPath is null)
+        {
+            return (state with { Notice = "ここからは送れません" }, NoEffects);
+        }
+
+        var sources = column.PathsToActOn();
+        return sources.IsEmpty ? (state, NoEffects) : (state, [new Effect.SendToWindow(sources)]);
+    }
+
     /// <summary>
     /// zrr's ResolvePaneDirectory: the folder under <paramref name="pane"/>'s cursor, else its focused
     /// column's own location. <c>null</c> when that column is not itself a real directory (the drive
