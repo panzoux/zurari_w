@@ -127,8 +127,10 @@ C# への移植ではなく外部プロセスで呼ぶ: kbddnd は DWM プレビ
 - パスは標準入力(`/list:-`、UTF-8 1行1パス)で渡す。コマンドラインの 32,767 文字の上限と引用符の問題を避けるため
 - 終了コード 0=送信(件数をステータスバーへ)/ 1=エラー / 2=取り消し(何も出さない)。kbddnd 0.6.0 で入った
 - 探す順: exe の隣の `kbddnd\` → exe の隣 → PATH → `~\source\repos\panzoux\kbddnd`。毎回探すので置けば再起動不要
-- **kbddnd をその辞書ごと zurari_w と同じフォルダに置かない。** kbddnd の `dict\migemo-dict` は CP932 で、
-  zurari_w の cmigemo 読み込みは同じ場所を UTF-8 として読む。`kbddnd\` サブフォルダを最初に探すのはこのため
+- 辞書: kbddnd 0.7.0(2026-12-03)から `dict\migemo-dict` に UTF-8 版を置く手順になり、cmigemo の結果を UTF-8、
+  だめなら CP932 として読む。**UTF-8 版なら zurari_w と同じフォルダで `migemo.dll` と辞書を共用できる。**
+  **CP932 版の辞書を zurari_w の隣に置いてはいけない**: zurari_w は同じ場所を UTF-8 として読む。
+  `kbddnd\` サブフォルダを最初に探すのは、古い CP932 の構成を分けて置けるようにするため
 - 実機確認: 未(このコミット時点)
 
 ## dirsizer の取り込み(2026-11-21 検討、未決定)

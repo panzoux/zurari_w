@@ -17,9 +17,11 @@ namespace Zurari.Runtime;
 /// </para>
 /// <para>
 /// kbddnd starts its selection on the window after the one that launched it and gives the focus back
-/// to it on Esc, so neither needs anything from here. It must not share this app's folder with its
-/// migemo dictionary: kbddnd keeps a CP932 <c>dict\migemo-dict</c>, which <see cref="Migemo.CMigemo"/>
-/// would read as UTF-8. That is why its own <c>kbddnd</c> subfolder is looked in first.
+/// to it on Esc, so neither needs anything from here. Since 0.7.0 it reads a UTF-8
+/// <c>dict\migemo-dict</c> (and still a CP932 one), so it may share this app's folder, cmigemo and
+/// dictionary - as long as that dictionary is UTF-8: <see cref="Migemo.CMigemo"/> reads it as UTF-8
+/// whatever it holds. Its own <c>kbddnd</c> subfolder is looked in first, so an old CP932 setup can
+/// stay apart.
 /// </para>
 /// </remarks>
 internal static class KbdDnd
