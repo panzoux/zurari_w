@@ -31,7 +31,8 @@ public class KeyMapTests
     [Theory]
     [InlineData(Key.N)]
     [InlineData(Key.E)]
-    [InlineData(Key.OemMinus)]
+    [InlineData(Key.D)]
+    [InlineData(Key.F13)]
     public void Other_letters_mean_nothing_in_normal_mode(Key key)
     {
         Assert.Null(KeyMap.ResolveNormal(key, ModifierKeys.None, AppState.Initial));
@@ -55,10 +56,11 @@ public class KeyMapTests
     }
 
     [Fact]
-    public void D_sends_to_another_window()
+    public void Minus_sends_to_another_window()
     {
-        Assert.Equal(new Msg.SendToWindow(), KeyMap.ResolveNormal(Key.D, ModifierKeys.None, AppState.Initial));
-        Assert.Null(KeyMap.ResolveNormal(Key.D, ModifierKeys.Shift, AppState.Initial));
+        Assert.Equal(new Msg.SendToWindow(), KeyMap.ResolveNormal(Key.OemMinus, ModifierKeys.None, AppState.Initial));
+        Assert.Equal(new Msg.SendToWindow(), KeyMap.ResolveNormal(Key.Subtract, ModifierKeys.None, AppState.Initial));
+        Assert.Null(KeyMap.ResolveNormal(Key.OemMinus, ModifierKeys.Shift, AppState.Initial));
     }
 
     [Fact]

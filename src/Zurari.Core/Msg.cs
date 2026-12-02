@@ -375,7 +375,7 @@ public abstract record Msg
     public sealed record CopyToOtherPane(bool IsMove) : Msg;
 
     /// <summary>
-    /// <c>D</c>. Sends the focused column's marked entries - or, with none marked, the entry under its
+    /// <c>-</c>. Sends the focused column's marked entries - or, with none marked, the entry under its
     /// cursor - to a window the user then picks in kbddnd, as if they had been dragged there.
     /// Refused with a notice where there are no real files (the drive list, the recycle bin).
     /// </summary>

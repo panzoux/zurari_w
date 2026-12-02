@@ -57,7 +57,7 @@ internal static class KeyMap
             (Key.O, ModifierKeys.None) => new Msg.SyncToOtherPane(),
             (Key.C, ModifierKeys.None) => new Msg.CopyToOtherPane(IsMove: false),
             (Key.M, ModifierKeys.None) => new Msg.CopyToOtherPane(IsMove: true),
-            (Key.D, ModifierKeys.None) => new Msg.SendToWindow(),
+            (Key.OemMinus or Key.Subtract, ModifierKeys.None) => new Msg.SendToWindow(),
             (Key.OemQuestion or Key.Divide, ModifierKeys.None) => new Msg.BeginSearch(),
             (Key.F3, ModifierKeys.None) => new Msg.BeginLeap(),
             _ => null,
