@@ -267,6 +267,11 @@ wappsw の実測から引き継ぐこと:
 - **ピッカー**: Controls に汎用の絞り込み付き `ListPicker` オーバーレイを1つ作り、共通マッチャ(migemo 含む)で絞る。
   用途は `b`、`h`、分割していないときの `c`/`m` の宛先ピッカー(ピン → 履歴の順)。
 - **アドレスバー**: Ctrl+L(Explorer と同じ)でパスバーを編集可能にし、Enter で `JumpTo`。存在しなければ `Notice`。
+- **実装(7c)**: `JumpTo` は `Effect.ResolveJump(PaneId, Path, BaseDirectory)` → `Msg.JumpResolved(PaneId, Directory, RevealName)`
+  / `Msg.JumpFailed`。Runtime が存在確認・実際の大文字小文字・`%変数%`・相対パス・ファイル(親へ飛びカーソルを合わせる)を解決し、
+  Core がドライブ一覧から目的地までの全列を組む(zrr `JumpToPathAsync`。同じ位置の既存の列は残す)。ブックマークは画面上の
+  ドライブ一覧のお気に入り/ネットワーク行。履歴はフォーカス列のフォルダーが変わるたびに記録。ピッカーとアドレスバーはペインではなく
+  アプリの状態(リネームと同じ)。詳細と理由は [phase7c 計画](../../../plan/phase7c-jump-lists.md) の「Decisions made while planning」。
 
 ### 操作ログ(7d)
 

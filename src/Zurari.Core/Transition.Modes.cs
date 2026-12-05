@@ -33,7 +33,8 @@ public static partial class Transition
     /// not on top of another mode, and only where there is a column to act on.
     /// </summary>
     private static bool CanOpenMode(AppState state) =>
-        state.Rename is null && !AnyModeOpen(state) && state.Focused.FocusedColumnOrNull is not null;
+        state.Rename is null && !AnyModeOpen(state) && state.Picker is null && state.Address is null
+        && state.Focused.FocusedColumnOrNull is not null;
 
     /// <summary>Asks for the migemo expansion of every word in <paramref name="query"/> not asked for yet.</summary>
     private static NameQuery Requesting(NameQuery query, List<Effect> effects)
@@ -469,6 +470,7 @@ public static partial class Transition
 
     private static (AppState, IReadOnlyList<Effect>) MigemoExpanded(AppState state, string word, Regex? pattern)
     {
+        state = PickerMigemo(state, word, pattern);
         foreach (var id in PaneIds(state))
         {
             var pane = state.PaneOf(id)!;

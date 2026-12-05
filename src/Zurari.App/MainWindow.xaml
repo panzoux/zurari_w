@@ -95,6 +95,9 @@
         </ItemsControl>
         <!-- Two rows of panes. The second row and the splitter are collapsed (height 0) until the
              split opens; Render sizes them. -->
+        <!-- The panes, with the list picker (7c: b / h / the destination of c and m) drawn over them.
+             MainWindow.Picker.cs drives it. -->
+        <Grid>
         <Grid x:Name="PaneRows">
             <Grid.RowDefinitions>
                 <RowDefinition x:Name="TopRow" Height="*" MinHeight="120" />
@@ -107,6 +110,12 @@
                           ResizeDirection="Rows" Background="Transparent" ShowsPreview="False"
                           Focusable="False" IsTabStop="False" Visibility="Collapsed" />
             <local:PaneView x:Name="BottomPane" Grid.Row="2" Visibility="Collapsed" />
+        </Grid>
+        <Border x:Name="PickerLayer" Background="#40000000" Visibility="Collapsed"
+                MouseLeftButtonDown="OnPickerLayerMouseDown">
+            <controls:ListPicker x:Name="Picker" HorizontalAlignment="Center" VerticalAlignment="Top"
+                                 Margin="0,24,0,0" PreviewKeyDown="OnPickerPreviewKeyDown" />
+        </Border>
         </Grid>
     </DockPanel>
 </Window>

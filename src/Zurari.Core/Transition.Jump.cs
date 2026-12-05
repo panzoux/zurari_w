@@ -1,0 +1,414 @@
+using System.Collections.Immutable;
+
+namespace Zurari.Core;
+
+/// <summary>
+/// Jump lists (7c): the history, the list picker (<c>b</c>, <c>h</c>, the destination of
+/// <c>c</c>/<c>m</c> with one pane), the address bar (Ctrl+L), and the column chain a jump builds.
+/// </summary>
+public static partial class Transition
+{
+    /// <summary>
+    /// Whether a picker or the address bar may open: not while renaming, not over a search or Leap,
+    /// and not over another of themselves.
+    /// </summary>
+    private static bool CanOpenOverlay(AppState state) =>
+        state.Rename is null && !AnyModeOpen(state) && state.Picker is null && state.Address is null;
+
+    // ---- History -------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Records the focused column's folder when it is not the one focused before the message: →
+    /// into a folder, ← out of one, a jump, Tab to the other pane. A cursor moving within a column
+    /// records nothing - folders only peeked at would fill the history (zrr).
+    /// </summary>
+    private static AppState RecordFocusedVisit(AppState oldState, AppState state)
+    {
+        if (state.Focused.FocusedColumnOrNull is not { Location: Location.RealDirectory directory })
+        {
+            return state;
+        }
+
+        if (oldState.Focused.FocusedColumnOrNull is { } previous && previous.Location == directory)
+        {
+            return state;
+        }
+
+        return state.RecordVisit(directory.Path);
+    }
+
+    // ---- Picker --------------------------------------------------------------------------------
+
+    private static (AppState, IReadOnlyList<Effect>) OpenPicker(AppState state, PickerKind kind)
+    {
+        if (kind == PickerKind.Destination || !CanOpenOverlay(state))
+        {
+            return (state, NoEffects);
+        }
+
+        var items = kind == PickerKind.Bookmarks ? Bookmarks(state) : HistoryItems(state, exclude: null);
+        if (items.IsEmpty)
+        {
+            var notice = kind == PickerKind.Bookmarks
+                ? "ピン留めした場所がありません (Ctrl+B / Ctrl+D でピン留め)"
+                : "履歴がありません";
+            return (state with { Notice = notice }, NoEffects);
+        }
+
+        return (LeaveSortMode(state) with { Picker = PickerState.Open(state.Focused.Id, kind, items) }, NoEffects);
+    }
+
+    /// <summary>
+    /// The drive pane's places - favorites and pins, collapsed sections included - read from a drive
+    /// list already on screen, the focused pane's first. A pane opened by Ctrl+W starts at a folder
+    /// rather than the drive list, so any pane's will do; every drive list lists the same places.
+    /// Not yet loaded is simply none.
+    /// </summary>
+    private static ImmutableArray<PickerItem> Bookmarks(AppState state)
+    {
+        var builder = ImmutableArray.CreateBuilder<PickerItem>();
+        if ((DriveList(state.Focused) ?? FirstDriveList(state)) is not { } drives)
+        {
+            return builder.ToImmutable();
+        }
+
+        foreach (var entry in drives.AllEntries)
+        {
+            if (entry.Kind != EntryKind.Directory
+                || entry.Group is not (EntryGroups.Favorites or EntryGroups.Pinned)
+                || entry.Target?.FilesystemPath is not { } path)
+            {
+                continue;
+            }
+
+            builder.Add(new PickerItem(path, entry.Label));
+        }
+
+        return builder.ToImmutable();
+    }
+
+    private static Column? DriveList(Pane pane)
+    {
+        foreach (var column in pane.Columns)
+        {
+            if (column.Location is Location.Drives)
+            {
+                return column;
+            }
+        }
+
+        return null;
+    }
+
+    private static Column? FirstDriveList(AppState state)
+    {
+        foreach (var pane in state.Panes)
+        {
+            if (DriveList(pane) is { } column)
+            {
+                return column;
+            }
+        }
+
+        return null;
+    }
+
+    private static ImmutableArray<PickerItem> HistoryItems(AppState state, string? exclude)
+    {
+        var builder = ImmutableArray.CreateBuilder<PickerItem>(state.History.Length);
+        foreach (var path in state.History)
+        {
+            if (exclude is null || !string.Equals(path, exclude, StringComparison.OrdinalIgnoreCase))
+            {
+                builder.Add(new PickerItem(path, path));
+            }
+        }
+
+        return builder.ToImmutable();
+    }
+
+    /// <summary>
+    /// <c>c</c> / <c>m</c> with one pane: where to? Places first, then history (zrr's
+    /// <c>BuildBookmarkAndHistoryList</c>), without the folder the sources are in - it would always
+    /// be refused.
+    /// </summary>
+    private static (AppState, IReadOnlyList<Effect>) OpenDestinationPicker(
+        AppState state, ColumnRef from, string sourceFolder, ImmutableArray<string> sources, bool isMove)
+    {
+        if (!CanOpenOverlay(state))
+        {
+            return (state, NoEffects);
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { sourceFolder };
+        var items = ImmutableArray.CreateBuilder<PickerItem>();
+        foreach (var item in Bookmarks(state))
+        {
+            if (seen.Add(item.Path))
+            {
+                items.Add(item);
+            }
+        }
+
+        foreach (var item in HistoryItems(state, exclude: null))
+        {
+            if (seen.Add(item.Path))
+            {
+                items.Add(item);
+            }
+        }
+
+        if (items.Count == 0)
+        {
+            return (state with { Notice = "コピー先の候補がありません (ピン留めか履歴が必要です)" }, NoEffects);
+        }
+
+        var picker = PickerState.Open(from.Pane, PickerKind.Destination, items.ToImmutable()) with
+        {
+            Transfer = new TransferRequest(from, sources, isMove),
+        };
+        return (LeaveSortMode(state) with { Picker = picker }, NoEffects);
+    }
+
+    private static (AppState, IReadOnlyList<Effect>) PickerTextChanged(AppState state, string text)
+    {
+        if (state.Picker is not { } picker)
+        {
+            return (state, NoEffects);
+        }
+
+        var query = picker.Query.WithText(text);
+        if (ReferenceEquals(query, picker.Query))
+        {
+            return (state, NoEffects);
+        }
+
+        var effects = new List<Effect>();
+        query = Requesting(query, effects);
+        return (state with { Picker = picker.Filtered(query, resetCursor: true) }, effects);
+    }
+
+    private static AppState PickerStep(AppState state, int delta)
+    {
+        if (state.Picker is not { Cursor: >= 0 } picker)
+        {
+            return state;
+        }
+
+        var cursor = Math.Clamp(picker.Cursor + delta, 0, picker.Visible.Length - 1);
+        return cursor == picker.Cursor ? state : state with { Picker = picker with { Cursor = cursor } };
+    }
+
+    private static AppState PickerSelect(AppState state, int index)
+    {
+        if (state.Picker is not { } picker || index < 0 || index >= picker.Visible.Length || index == picker.Cursor)
+        {
+            return state;
+        }
+
+        return state with { Picker = picker with { Cursor = index } };
+    }
+
+    private static (AppState, IReadOnlyList<Effect>) PickerConfirm(AppState state)
+    {
+        if (state.Picker is not { Selected: { } item } picker)
+        {
+            return (state, NoEffects);
+        }
+
+        var closed = state with { Picker = null };
+        if (picker.Transfer is { } transfer)
+        {
+            return TransferTo(closed, transfer.From, transfer.Sources, item.Path, transfer.IsMove);
+        }
+
+        return (closed, [new Effect.ResolveJump(picker.Pane, item.Path, BaseDirectory: null)]);
+    }
+
+    private static AppState PickerMigemo(AppState state, string word, System.Text.RegularExpressions.Regex? pattern)
+    {
+        if (state.Picker is not { } picker)
+        {
+            return state;
+        }
+
+        var query = picker.Query.WithPattern(word, pattern);
+        return ReferenceEquals(query, picker.Query) ? state : state with { Picker = picker.Filtered(query, resetCursor: false) };
+    }
+
+    // ---- Address bar ---------------------------------------------------------------------------
+
+    private static AppState BeginAddress(AppState state)
+    {
+        if (!CanOpenOverlay(state))
+        {
+            return state;
+        }
+
+        var folder = state.Focused.FocusedColumnOrNull?.Location.FilesystemPath ?? string.Empty;
+        return LeaveSortMode(state) with { Address = new AddressState(state.Focused.Id, folder) };
+    }
+
+    private static AppState AddressTextChanged(AppState state, string text)
+    {
+        if (state.Address is not { } address || string.Equals(address.Text, text, StringComparison.Ordinal))
+        {
+            return state;
+        }
+
+        return state with { Address = address with { Text = text } };
+    }
+
+    private static (AppState, IReadOnlyList<Effect>) EndAddress(AppState state, bool submit)
+    {
+        if (state.Address is not { } address)
+        {
+            return (state, NoEffects);
+        }
+
+        var closed = state with { Address = null };
+        if (!submit || string.IsNullOrWhiteSpace(address.Text) || closed.PaneOf(address.Pane) is not { } pane)
+        {
+            return (closed, NoEffects);
+        }
+
+        var baseDirectory = pane.FocusedColumnOrNull?.Location.FilesystemPath;
+        return (closed, [new Effect.ResolveJump(address.Pane, address.Text.Trim(), baseDirectory)]);
+    }
+
+    // ---- Jumping -------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Shows the full chain to <paramref name="directory"/> in <paramref name="id"/>: the drive list,
+    /// the root, each folder down (zrr's <c>JumpToPathAsync</c>), so ← walks up the real ancestry.
+    /// </summary>
+    /// <remarks>
+    /// Columns the pane already shows at the same position are kept, with their cursor moved to the
+    /// next folder down when that row is there - jumping to a sibling does not reload the parents.
+    /// From the first column that differs on, columns load afresh, and each ancestor's cursor arrives
+    /// through <see cref="AppState.CursorMemory"/>, which <c>DirectoryLoaded</c> applies to a column
+    /// that has no cursor yet.
+    /// </remarks>
+    private static (AppState, IReadOnlyList<Effect>) JumpResolved(
+        AppState state, PaneId id, string directory, string? revealName)
+    {
+        if (state.PaneOf(id) is null || Chain(directory) is not { } chain)
+        {
+            return (state, NoEffects);
+        }
+
+        // A search or Leap on that pane would be left pointing into columns that are about to change.
+        IReadOnlyList<Effect> effects = NoEffects;
+        (state, effects) = EndSearch(state, id, restore: false, effects);
+        (state, effects) = EndLeap(state, id, restore: false, effects);
+        if (state.Rename is { } rename && rename.At.Pane == id)
+        {
+            state = state with { Rename = null };
+        }
+
+        var pane = state.PaneOf(id)!;
+        var old = pane.Columns;
+        var columns = ImmutableArray.CreateBuilder<Column>(chain.Length);
+        var reads = new List<Effect>(effects);
+        var keeping = true;
+        for (var i = 0; i < chain.Length; i++)
+        {
+            var location = chain[i].Location;
+            var next = i + 1 < chain.Length ? chain[i + 1].Name : revealName;
+            if (keeping && i < old.Length && old[i].Location == location)
+            {
+                var kept = old[i];
+                if (next is null)
+                {
+                    columns.Add(kept);
+                    continue;
+                }
+
+                var index = IndexOfName(kept.Entries, next);
+                if (index >= 0)
+                {
+                    columns.Add(index == kept.Cursor ? kept : kept with { Cursor = index });
+                    continue;
+                }
+
+                // The row is not in the listing we have (a folder made outside since): read it again.
+                if (i == 0)
+                {
+                    // The drive list stays; an unknown root (a share) just leaves its cursor alone.
+                    columns.Add(kept);
+                    continue;
+                }
+            }
+
+            keeping = false;
+            if (next is not null)
+            {
+                state = state.RememberCursor(location, next);
+            }
+
+            columns.Add(new Column(location, Entries: [], Cursor: -1, Load: LoadState.Loading));
+            reads.Add(new Effect.ReadDirectory(pane.Ref(i), location));
+        }
+
+        var jumped = state.WithPane(pane with { Columns = columns.MoveToImmutable(), FocusedColumn = chain.Length - 1 });
+        return (jumped with { InputMode = InputMode.Normal }, reads);
+    }
+
+    /// <summary>
+    /// The locations from the drive list down to <paramref name="directory"/>, each with the name its
+    /// row has in the one before (the drive row's name is the root itself, <c>C:\</c>). <c>null</c>
+    /// for a path with no root.
+    /// </summary>
+    private static (Location Location, string Name)[]? Chain(string directory)
+    {
+        if (string.IsNullOrEmpty(directory))
+        {
+            return null;
+        }
+
+        var root = System.IO.Path.GetPathRoot(directory);
+        if (string.IsNullOrEmpty(root))
+        {
+            return null;
+        }
+
+        var segments = directory[root.Length..].Split(
+            ['\\', '/'], StringSplitOptions.RemoveEmptyEntries);
+        var chain = new (Location, string)[segments.Length + 2];
+        chain[0] = (Location.Drives.Instance, string.Empty);
+        Location current = new Location.RealDirectory(root);
+        chain[1] = (current, root);
+        for (var i = 0; i < segments.Length; i++)
+        {
+            current = current.Child(segments[i]);
+            chain[i + 2] = (current, segments[i]);
+        }
+
+        return chain;
+    }
+
+    private static AppState JumpFailed(AppState state, string path, string error)
+    {
+        var forgotten = state.ForgetVisit(path);
+        var notice = ReferenceEquals(forgotten, state) ? error : error + " (履歴から削除しました)";
+        return forgotten with { Notice = notice };
+    }
+
+    /// <summary>
+    /// A picker or address bar whose pane has closed has nothing left to act on.
+    /// </summary>
+    private static AppState DropOrphanedOverlays(AppState state)
+    {
+        if (state.Picker is { } picker && state.IndexOfPane(picker.Pane) < 0)
+        {
+            state = state with { Picker = null };
+        }
+
+        if (state.Address is { } address && state.IndexOfPane(address.Pane) < 0)
+        {
+            state = state with { Address = null };
+        }
+
+        return state;
+    }
+}

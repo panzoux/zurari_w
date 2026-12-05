@@ -203,7 +203,22 @@ public class TransitionProperties
         Gen.Const<Msg>(new Msg.LeapToRoot()),
         GenIsMove.Select(r => (Msg)new Msg.EndLeap(r)),
         Gen.Select(Gen.OneOfConst("a", "b", "ab", "x"), Gen.OneOfConst<System.Text.RegularExpressions.Regex?>(null, MigemoA, MigemoB))
-            .Select(t => (Msg)new Msg.MigemoExpanded(t.Item1, t.Item2)));
+            .Select(t => (Msg)new Msg.MigemoExpanded(t.Item1, t.Item2)),
+        Gen.OneOfConst(PickerKind.Bookmarks, PickerKind.History, PickerKind.Destination).Select(k => (Msg)new Msg.OpenPicker(k)),
+        GenQueryText.Select(t => (Msg)new Msg.PickerTextChanged(t)),
+        Gen.OneOfConst(1, -1, 0, 5).Select(d => (Msg)new Msg.PickerStep(d)),
+        Gen.Int[-1, 3].Select(i => (Msg)new Msg.PickerSelect(i)),
+        Gen.Const<Msg>(new Msg.PickerConfirm()),
+        Gen.Const<Msg>(new Msg.PickerCancel()),
+        Gen.Const<Msg>(new Msg.BeginAddress()),
+        Gen.OneOfConst("", @"C:\a", "rel", "  ").Select(t => (Msg)new Msg.AddressTextChanged(t)),
+        GenIsMove.Select(b => (Msg)new Msg.EndAddress(b)),
+        Gen.Select(
+                GenPaneId,
+                Gen.OneOfConst(@"C:\", @"C:\a", @"C:\a\b", @"\\srv\share\x", "", "relative"),
+                Gen.OneOfConst<string?>(null, "a", "x.txt"))
+            .Select(t => (Msg)new Msg.JumpResolved(t.Item1, t.Item2, t.Item3)),
+        GenPath.Select(p => (Msg)new Msg.JumpFailed(p, "not found")));
 
     private static readonly System.Text.RegularExpressions.Regex MigemoA = new("[ac]", NameQuery.PatternOptions);
 
@@ -333,6 +348,7 @@ public class TransitionProperties
                 new Msg.PreviewCapacityLoaded(closed, n, new PreviewCapacity("vol", "kind", UsedBytes: 1, TotalBytes: 2)),
                 new Msg.ShellOpFailed(at, t.Item4, "error"),
                 new Msg.ViewRestored(closed, ViewOptions.Default),
+                new Msg.JumpResolved(closed, @"C:\a", null),
             };
             foreach (var msg in late)
             {
@@ -395,8 +411,20 @@ public class TransitionProperties
     private static void AssertStatesEqual(AppState expected, AppState actual)
     {
         Assert.Equal(
-            expected with { Panes = default, Jobs = default, CursorMemory = default, CutPending = default },
-            actual with { Panes = default, Jobs = default, CursorMemory = default, CutPending = default });
+            expected with { Panes = default, Jobs = default, CursorMemory = default, CutPending = default, History = default, Picker = null },
+            actual with { Panes = default, Jobs = default, CursorMemory = default, CutPending = default, History = default, Picker = null });
+        Assert.Equal(expected.History, actual.History);
+        Assert.Equal(expected.Picker is null, actual.Picker is null);
+        if (expected.Picker is { } ep && actual.Picker is { } ap)
+        {
+            Assert.Equal(ep.Kind, ap.Kind);
+            Assert.Equal(ep.Pane, ap.Pane);
+            Assert.Equal(ep.Items, ap.Items);
+            Assert.Equal(ep.Visible, ap.Visible);
+            Assert.Equal(ep.Cursor, ap.Cursor);
+            AssertQueriesEqual(ep.Query, ap.Query);
+            Assert.Equal(ep.Transfer?.Sources, ap.Transfer?.Sources);
+        }
         Assert.Equal(expected.Jobs.Length, actual.Jobs.Length);
         for (var j = 0; j < expected.Jobs.Length; j++)
         {

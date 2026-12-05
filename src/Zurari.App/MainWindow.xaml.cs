@@ -1309,6 +1309,7 @@ public sealed partial class MainWindow : Window, IDisposable
         StatusHints.Text = statusBar.Hints;
         StatusSummary.Text = statusBar.Summary;
         RenderModeBar(state);
+        RenderPicker(state);
 
         // Keyboard focus follows the focused pane. By row, not by pane id: a swap keeps the focused
         // row, and the row already has the keyboard.

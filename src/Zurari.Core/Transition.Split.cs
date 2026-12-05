@@ -103,11 +103,6 @@ public static partial class Transition
 
     private static (AppState, IReadOnlyList<Effect>) CopyToOtherPane(AppState state, bool isMove)
     {
-        if (state.Panes.Length != 2)
-        {
-            return (state with { Notice = "分割していません (Ctrl+W で分割)" }, NoEffects);
-        }
-
         var mine = state.Focused;
         if (mine.FocusedColumnOrNull is not { } column)
         {
@@ -115,7 +110,7 @@ public static partial class Transition
         }
 
         // The bin, the drive list: not real folders, so there is nothing here to copy from.
-        if (column.Location.FilesystemPath is null)
+        if (column.Location.FilesystemPath is not { } sourceFolder)
         {
             return (state with { Notice = CannotTransferHere }, NoEffects);
         }
@@ -126,12 +121,29 @@ public static partial class Transition
             return (state, NoEffects);
         }
 
+        // One pane: ask where to (7c) - places, then history - instead of refusing.
+        if (state.Panes.Length != 2)
+        {
+            return OpenDestinationPicker(state, mine.FocusedRef, sourceFolder, sources, isMove);
+        }
+
         var other = state.Panes[1 - state.FocusedPane];
         if (DirectoryUnderCursor(other) is not { } dest)
         {
             return (state with { Notice = CannotTransferHere }, NoEffects);
         }
 
+        return TransferTo(state, mine.FocusedRef, sources, dest, isMove);
+    }
+
+    /// <summary>
+    /// Copies or moves <paramref name="sources"/> (taken from <paramref name="from"/>) into
+    /// <paramref name="dest"/>, refusing with a notice what <see cref="PasteRequested"/> would drop
+    /// without a word. Shared by <c>c</c>/<c>m</c> between panes and the destination picker.
+    /// </summary>
+    private static (AppState, IReadOnlyList<Effect>) TransferTo(
+        AppState state, ColumnRef from, ImmutableArray<string> sources, string dest, bool isMove)
+    {
         foreach (var source in sources)
         {
             if (IsSameOrInside(dest, source))
@@ -148,7 +160,7 @@ public static partial class Transition
         }
 
         // `at` only checks that the source column still exists; the destination is destOverride.
-        return PasteRequested(state, mine.FocusedRef, sources, isMove, destOverride: dest);
+        return PasteRequested(state, from, sources, isMove, destOverride: dest);
     }
 
     private const string CannotTransferHere = "ここにはコピー・移動できません";

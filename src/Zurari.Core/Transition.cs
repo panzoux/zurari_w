@@ -17,7 +17,7 @@ public static partial class Transition
 
         var (applied, effects) = ApplyCore(state, msg);
         (applied, effects) = ReconcileModes(applied, effects);
-        var remembered = RememberFocusedCursor(state, applied);
+        var remembered = RecordFocusedVisit(state, DropOrphanedOverlays(RememberFocusedCursor(state, applied)));
         var result = (State: remembered, Effects: effects);
         foreach (var pane in remembered.Panes)
         {
@@ -210,6 +210,17 @@ public static partial class Transition
             Msg.PlacesChanged => ReloadDrivePanes(state),
             Msg.ImageMounted m => ReloadDrivePanes(state with { RevealTarget = new Reveal(m.DriveRoot, null, Location.Drives.Instance) }),
             Msg.NoticeRaised m => (state with { Notice = m.Message }, NoEffects),
+            Msg.OpenPicker m => OpenPicker(state, m.Kind),
+            Msg.PickerTextChanged m => PickerTextChanged(state, m.Text),
+            Msg.PickerStep m => (PickerStep(state, m.Delta), NoEffects),
+            Msg.PickerSelect m => (PickerSelect(state, m.Index), NoEffects),
+            Msg.PickerConfirm => PickerConfirm(state),
+            Msg.PickerCancel => (state.Picker is null ? state : state with { Picker = null }, NoEffects),
+            Msg.BeginAddress => (BeginAddress(state), NoEffects),
+            Msg.AddressTextChanged m => (AddressTextChanged(state, m.Text), NoEffects),
+            Msg.EndAddress m => EndAddress(state, m.Submit),
+            Msg.JumpResolved m => JumpResolved(state, m.Pane, m.Directory, m.RevealName),
+            Msg.JumpFailed m => (JumpFailed(state, m.Path, m.Error), NoEffects),
             Msg.RenameRequested m => (BeginRename(state, m.At), NoEffects),
             Msg.RenameCancelled => (state with { Rename = null }, NoEffects),
             Msg.RenameSubmitted m => SubmitRename(state, m.NewName),

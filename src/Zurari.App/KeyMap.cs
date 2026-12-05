@@ -25,8 +25,10 @@ namespace Zurari.App;
 /// Tab and Shift+Tab are owned only while split, and both focus the other pane.
 /// </para>
 /// <para>
-/// The plain letters claimed in normal mode are <c>S</c> (sort), and <c>o</c>, <c>c</c> and <c>m</c>
-/// (the split: sync to, copy to and move to the other pane). Incremental search opens on <c>/</c> and
+/// The plain letters claimed in normal mode are <c>S</c> (sort), <c>o</c>, <c>c</c> and <c>m</c>
+/// (the split: sync to, copy to and move to the other pane - with one pane, <c>c</c>/<c>m</c> ask where
+/// to), and <c>b</c> / <c>h</c> (the pins and the history, 7c). Shift+B pins the folder under the cursor
+/// like Ctrl+B, and Ctrl+L opens the address bar. Incremental search opens on <c>/</c> and
 /// Leap on F3, as in zrr, and letters that mean nothing yet are left free. Ctrl+C / Ctrl+X / Ctrl+V are
 /// the clipboard's and are not touched by <c>c</c>.
 /// </para>
@@ -60,9 +62,38 @@ internal static class KeyMap
             (Key.OemMinus or Key.Subtract, ModifierKeys.None) => new Msg.SendToWindow(),
             (Key.OemQuestion or Key.Divide, ModifierKeys.None) => new Msg.BeginSearch(),
             (Key.F3, ModifierKeys.None) => new Msg.BeginLeap(),
+            (Key.B, ModifierKeys.None) => new Msg.OpenPicker(PickerKind.Bookmarks),
+            (Key.B, ModifierKeys.Shift) => new Msg.PinEntryAtCursor(state.Focused.FocusedRef),
+            (Key.H, ModifierKeys.None) => new Msg.OpenPicker(PickerKind.History),
+            (Key.L, ModifierKeys.Control) => new Msg.BeginAddress(),
             _ => null,
         };
     }
+
+    /// <summary>
+    /// The message for a key the open picker owns, or <c>null</c> to let its text box have it. ↑↓ and
+    /// Ctrl+P / Ctrl+N move the highlight (PageUp / PageDown by ten), Enter confirms, Esc closes.
+    /// </summary>
+    public static Msg? ResolvePickerKey(Key key, ModifierKeys modifiers) => (key, modifiers) switch
+    {
+        (Key.Up, ModifierKeys.None) or (Key.P, ModifierKeys.Control) => new Msg.PickerStep(-1),
+        (Key.Down, ModifierKeys.None) or (Key.N, ModifierKeys.Control) => new Msg.PickerStep(1),
+        (Key.PageUp, ModifierKeys.None) => new Msg.PickerStep(-PickerPage),
+        (Key.PageDown, ModifierKeys.None) => new Msg.PickerStep(PickerPage),
+        (Key.Enter, ModifierKeys.None) => new Msg.PickerConfirm(),
+        (Key.Escape, ModifierKeys.None) => new Msg.PickerCancel(),
+        _ => null,
+    };
+
+    private const int PickerPage = 10;
+
+    /// <summary>The message for a key the address bar owns: Enter goes, Esc cancels. Anything else is typing.</summary>
+    public static Msg? ResolveAddressKey(Key key, ModifierKeys modifiers) => (key, modifiers) switch
+    {
+        (Key.Enter, ModifierKeys.None) => new Msg.EndAddress(Submit: true),
+        (Key.Escape, ModifierKeys.None) => new Msg.EndAddress(Submit: false),
+        _ => null,
+    };
 
     /// <summary>
     /// The message for a key the open search owns, or <c>null</c> to let the text box have it. ↑↓ and

@@ -59,3 +59,5 @@
 {"timestamp":"2026-11-21T20:21:13.2012084+09:00","action":"create","task_id":27,"detail":"dirsizer 4: 増減フォルダ表示(dirsizer-index 連携)"}
 {"timestamp":"2026-12-03T00:37:47.9036013+09:00","action":"create","task_id":28,"detail":"kbddnd 連携: マークしたファイルをキーで別ウィンドウへ送る"}
 {"timestamp":"2026-12-03T00:54:19.3725039+09:00","action":"edit","task_id":28,"detail":"kbddnd 連携: マークしたファイルをキーで別ウィンドウへ送る"}
+{"timestamp":"2026-12-05T09:54:06.1559143+09:00","action":"edit","task_id":16,"detail":"7c ジャンプ一覧 実機確認"}
+{"timestamp":"2026-12-05T09:54:06.3405544+09:00","action":"edit","task_id":16,"detail":"7c ジャンプ一覧 実機確認"}

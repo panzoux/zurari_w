@@ -471,12 +471,15 @@ public class SplitTests
     }
 
     [Fact]
-    public void Refuses_with_a_notice_when_not_split()
+    public void Not_split_and_nowhere_to_offer_is_a_notice()
     {
+        // One pane asks for a destination instead (7c, JumpListTests); with no places and no history
+        // there is nothing to ask with.
         var (next, effects) = Transition.Apply(Browsing(), new Msg.CopyToOtherPane(IsMove: false));
 
         Assert.Empty(effects);
-        Assert.Contains("分割していません", next.Notice);
+        Assert.Null(next.Picker);
+        Assert.Contains("コピー先の候補がありません", next.Notice);
     }
 
     [Fact]

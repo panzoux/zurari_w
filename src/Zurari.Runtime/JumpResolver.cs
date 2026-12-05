@@ -1,0 +1,108 @@
+using Zurari.Core;
+
+namespace Zurari.Runtime;
+
+/// <summary>
+/// Turns what was typed in the address bar or picked from a jump list into a folder that exists, in
+/// its real letter case (7c, <see cref="Effect.ResolveJump"/>).
+/// </summary>
+/// <remarks>
+/// The letter case matters because Core compares locations ordinally: <c>c:\users</c> typed by hand
+/// would never match the <c>C:\Users</c> the listings report, so the chain a jump builds would not
+/// line up with the rows its cursors should land on.
+/// </remarks>
+public static class JumpResolver
+{
+    /// <summary>The answer for <paramref name="effect"/>: <see cref="Msg.JumpResolved"/> or <see cref="Msg.JumpFailed"/>.</summary>
+    public static Msg Resolve(Effect.ResolveJump effect)
+    {
+        ArgumentNullException.ThrowIfNull(effect);
+        var notFound = new Msg.JumpFailed(effect.Path, "見つかりません: " + effect.Path);
+
+        string full;
+        try
+        {
+            var text = Environment.ExpandEnvironmentVariables(effect.Path.Trim().Trim('"').Trim());
+            if (text.Length == 0)
+            {
+                return notFound;
+            }
+
+            if (!Path.IsPathFullyQualified(text))
+            {
+                if (effect.BaseDirectory is not { } baseDirectory || !Path.IsPathRooted(baseDirectory))
+                {
+                    return notFound;
+                }
+
+                text = Path.Combine(baseDirectory, text);
+            }
+
+            full = Path.GetFullPath(text);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return new Msg.JumpFailed(effect.Path, "パスが正しくありません: " + effect.Path);
+        }
+
+        try
+        {
+            if (Directory.Exists(full))
+            {
+                return new Msg.JumpResolved(effect.Pane, RealCase(full), RevealName: null);
+            }
+
+            if (File.Exists(full) && Path.GetDirectoryName(full) is { } folder)
+            {
+                var real = RealCase(full);
+                return new Msg.JumpResolved(effect.Pane, Path.GetDirectoryName(real) ?? RealCase(folder), Path.GetFileName(real));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return new Msg.JumpFailed(effect.Path, ex.Message);
+        }
+
+        return notFound;
+    }
+
+    /// <summary>
+    /// <paramref name="full"/> with every segment spelled as it is on disk and the drive letter upper
+    /// case, trailing separators dropped (except the root's own). A segment that cannot be looked up
+    /// - no permission to list its parent - is kept as typed.
+    /// </summary>
+    public static string RealCase(string full)
+    {
+        ArgumentNullException.ThrowIfNull(full);
+        var root = Path.GetPathRoot(full) ?? string.Empty;
+        var current = root.Length >= 2 && root[1] == ':' ? char.ToUpperInvariant(root[0]) + root[1..] : root;
+        var segments = full[root.Length..].Split(
+            [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+        foreach (var segment in segments)
+        {
+            current = Path.Combine(current, OnDisk(current, segment));
+        }
+
+        return current;
+    }
+
+    private static string OnDisk(string parent, string segment)
+    {
+        try
+        {
+            foreach (var found in new DirectoryInfo(parent).EnumerateFileSystemInfos(segment))
+            {
+                if (string.Equals(found.Name, segment, StringComparison.OrdinalIgnoreCase))
+                {
+                    return found.Name;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            // Not listable: the typed spelling is the best there is.
+        }
+
+        return segment;
+    }
+}

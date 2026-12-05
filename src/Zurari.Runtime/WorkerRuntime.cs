@@ -548,6 +548,9 @@ public sealed class WorkerRuntime : IDisposable
             case Effect.SendToWindow send:
                 StartSendToWindow(send);
                 break;
+            case Effect.ResolveJump resolveJump:
+                _post(JumpResolver.Resolve(resolveJump));
+                break;
         }
     }
 

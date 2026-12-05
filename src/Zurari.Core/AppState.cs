@@ -957,6 +957,66 @@ public sealed record AppState
     /// </summary>
     public ImmutableArray<string> CutPending { get; init; } = [];
 
+    /// <summary>
+    /// Folders the focused column has shown this session, newest first (7c, <c>h</c>). Case-insensitive
+    /// without duplicates - a revisit moves the folder to the front - and capped at
+    /// <see cref="MaxHistory"/>. Session only, like <see cref="CursorMemory"/>.
+    /// </summary>
+    public ImmutableArray<string> History { get; init; } = [];
+
+    /// <summary>How many folders <see cref="History"/> keeps (zrr's limit).</summary>
+    public const int MaxHistory = 100;
+
+    /// <summary>The open list picker (<c>b</c>, <c>h</c>, the destination of <c>c</c>/<c>m</c>), or <c>null</c>.</summary>
+    public PickerState? Picker { get; init; }
+
+    /// <summary>The address bar being typed (Ctrl+L), or <c>null</c>.</summary>
+    public AddressState? Address { get; init; }
+
+    /// <summary>Puts <paramref name="path"/> at the front of <see cref="History"/>.</summary>
+    public AppState RecordVisit(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (!History.IsDefaultOrEmpty && string.Equals(History[0], path, StringComparison.OrdinalIgnoreCase))
+        {
+            return this;
+        }
+
+        var kept = ImmutableArray.CreateBuilder<string>(Math.Min(History.Length + 1, MaxHistory));
+        kept.Add(path);
+        foreach (var visited in History)
+        {
+            if (kept.Count == MaxHistory)
+            {
+                break;
+            }
+
+            if (!string.Equals(visited, path, StringComparison.OrdinalIgnoreCase))
+            {
+                kept.Add(visited);
+            }
+        }
+
+        return this with { History = kept.ToImmutable() };
+    }
+
+    /// <summary>
+    /// <see cref="History"/> without <paramref name="path"/>, or this same state when it is not there.
+    /// </summary>
+    public AppState ForgetVisit(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        for (var i = 0; i < History.Length; i++)
+        {
+            if (string.Equals(History[i], path, StringComparison.OrdinalIgnoreCase))
+            {
+                return this with { History = History.RemoveAt(i) };
+            }
+        }
+
+        return this;
+    }
+
     /// <summary>Starting state: one pane with a single, still-loading virtual root column (the drive list).</summary>
     public static AppState Initial { get; } = SinglePane([new Column(Location.Drives.Instance, Entries: [])]);
 
@@ -1070,6 +1130,8 @@ public sealed record AppState
             violations.Add($"RevealTarget names {revealAt.Pane}, which is not a live pane.");
         }
 
+        CheckJumpLists(violations);
+
         // One remembered set of collapsed sections, shown by every drive list (see Transition.Collapse).
         ImmutableHashSet<string>? driveGroups = null;
         for (var p = 0; p < Panes.Length; p++)
@@ -1123,6 +1185,63 @@ public sealed record AppState
         }
 
         return violations;
+    }
+
+    /// <summary>History, the picker and the address bar (7c).</summary>
+    private void CheckJumpLists(List<string> violations)
+    {
+        if (History.Length > MaxHistory)
+        {
+            violations.Add($"History holds {History.Length} folders, over the cap of {MaxHistory}.");
+        }
+
+        if (!History.IsDefaultOrEmpty)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var path in History)
+            {
+                if (!seen.Add(path))
+                {
+                    violations.Add($"History holds {path} more than once.");
+                }
+            }
+        }
+
+        if (Picker is { } picker)
+        {
+            if (IndexOfPane(picker.Pane) < 0)
+            {
+                violations.Add($"Picker names {picker.Pane}, which is not a live pane.");
+            }
+
+            if (picker.Visible.IsEmpty ? picker.Cursor != -1 : picker.Cursor < 0 || picker.Cursor >= picker.Visible.Length)
+            {
+                violations.Add($"Picker.Cursor {picker.Cursor} does not fit {picker.Visible.Length} visible rows.");
+            }
+
+            foreach (var index in picker.Visible)
+            {
+                if (index < 0 || index >= picker.Items.Length)
+                {
+                    violations.Add($"Picker.Visible holds {index}, outside its {picker.Items.Length} items.");
+                }
+            }
+
+            if ((picker.Kind == PickerKind.Destination) != (picker.Transfer is not null))
+            {
+                violations.Add("Picker.Transfer is set exactly when the picker chooses a destination.");
+            }
+        }
+
+        if (Address is { } address && IndexOfPane(address.Pane) < 0)
+        {
+            violations.Add($"Address names {address.Pane}, which is not a live pane.");
+        }
+
+        if (Picker is not null && Address is not null)
+        {
+            violations.Add("A picker and the address bar are open at once.");
+        }
     }
 
     /// <summary>Checks the per-column invariants of one pane, prefixing each violation with <paramref name="prefix"/>.</summary>

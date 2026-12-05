@@ -691,6 +691,9 @@ public static class StateProjection
 
         /// <summary>A Leap.</summary>
         Leap,
+
+        /// <summary>The address bar (Ctrl+L, 7c).</summary>
+        Address,
     }
 
     /// <summary>
@@ -712,6 +715,11 @@ public static class StateProjection
     {
         ArgumentNullException.ThrowIfNull(state);
         var pane = state.Focused;
+
+        if (state.Address is { } address)
+        {
+            return new ModeBarVm(ModeBarKind.Address, "アドレス", address.Text, string.Empty, IsError: false);
+        }
 
         if (pane.Search is { } search)
         {
@@ -743,6 +751,45 @@ public static class StateProjection
         }
 
         return ModeBarVm.Hidden;
+    }
+
+    /// <summary>The open list picker (7c), drawn by <see cref="Zurari.Controls.ListPicker"/>.</summary>
+    /// <param name="Title">What is listed - ピン, 履歴, コピー先 (n 件).</param>
+    /// <param name="Text">The filter typed so far.</param>
+    /// <param name="Rows">The rows that pass the filter, in order.</param>
+    /// <param name="Selected">The highlighted row, or -1.</param>
+    /// <param name="Count">How many pass of how many there are, e.g. <c>2 / 6</c>.</param>
+    public sealed record PickerVm(
+        string Title, string Text, IReadOnlyList<Zurari.Controls.ListPickerItem> Rows, int Selected, string Count);
+
+    /// <summary>Projects the open picker, or <c>null</c> when none is open.</summary>
+    public static PickerVm? ProjectPicker(AppState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Picker is not { } picker)
+        {
+            return null;
+        }
+
+        var rows = new List<Zurari.Controls.ListPickerItem>(picker.Visible.Length);
+        foreach (var index in picker.Visible)
+        {
+            var item = picker.Items[index];
+            var detail = picker.Kind == PickerKind.Destination && string.Equals(item.Label, item.Path, StringComparison.Ordinal)
+                ? "履歴"
+                : string.Equals(item.Label, item.Path, StringComparison.Ordinal) ? string.Empty : item.Path;
+            rows.Add(new Zurari.Controls.ListPickerItem(item.Label, detail));
+        }
+
+        var title = picker.Kind switch
+        {
+            PickerKind.Bookmarks => "ピン",
+            PickerKind.History => "履歴",
+            _ => (picker.Transfer!.IsMove ? "移動先" : "コピー先") + $" ({picker.Transfer.Sources.Length} 件)",
+        };
+        var pending = picker.Query.Pending.IsEmpty ? string.Empty : "*";
+        return new PickerVm(
+            title, picker.Query.Text, rows, picker.Cursor, $"{picker.Visible.Length}{pending} / {picker.Items.Length}");
     }
 
     /// <summary>Projects the path bar and status bar. Pure - see <see cref="StatusBarVm"/>.</summary>
@@ -817,6 +864,17 @@ public static class StateProjection
             return string.Empty;
         }
 
+        if (state.Picker is { } picker)
+        {
+            var confirm = picker.Transfer is { } transfer ? (transfer.IsMove ? "移動" : "コピー") : "移動";
+            return $"↑↓ 選択  Enter {confirm}  Esc 閉じる  (文字で絞り込み)";
+        }
+
+        if (state.Address is not null)
+        {
+            return "Enter 移動  Esc 取消  (フォルダー・ファイル・%変数%・相対パス)";
+        }
+
         if (state.Focused.Search is not null)
         {
             return "↑↓ 前後の一致  Ctrl+R 正規表現  Enter 確定  Esc 取消";
@@ -840,7 +898,7 @@ public static class StateProjection
         var split = state.Panes.Length == 2
             ? "Tab 切替  c/m コピー/移動  o 同期  Shift+O 入替  Ctrl+W 閉じる"
             : "Ctrl+W 分割";
-        return $"/ 検索  F3 Leap    S 並べ替え    Ctrl+Shift+. {hidden}    Ctrl+D ピン留め    - 他のウィンドウへ送る    {split}";
+        return $"/ 検索  F3 Leap    b ピン  h 履歴  Ctrl+L アドレス    S 並べ替え    Ctrl+Shift+. {hidden}    Ctrl+D ピン留め    - 他のウィンドウへ送る    {split}";
     }
 
     private static string FieldLabel(SortMode mode) => mode switch

@@ -63,8 +63,17 @@ public sealed partial class MainWindow
         if (open)
         {
             // After the key that opened the mode has finished being handled, so that key is never
-            // typed into the box it opened.
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, () => Keyboard.Focus(ModeBox));
+            // typed into the box it opened. The address starts as the current folder, all selected,
+            // so typing replaces it (Explorer's Ctrl+L).
+            var selectAll = bar.Kind == StateProjection.ModeBarKind.Address;
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+            {
+                Keyboard.Focus(ModeBox);
+                if (selectAll)
+                {
+                    ModeBox.SelectAll();
+                }
+            });
         }
         else if (ModeBox.IsKeyboardFocusWithin)
         {
@@ -80,7 +89,11 @@ public sealed partial class MainWindow
         }
 
         var pane = loop.State.Focused;
-        if (pane.Search is not null)
+        if (loop.State.Address is not null)
+        {
+            Dispatch(new Msg.AddressTextChanged(ModeBox.Text));
+        }
+        else if (pane.Search is not null)
         {
             Dispatch(new Msg.SearchTextChanged(ModeBox.Text));
         }
@@ -94,7 +107,9 @@ public sealed partial class MainWindow
     {
         var state = loop.State;
         var key = EffectiveKey(e);
-        var msg = state.Focused.Search is not null
+        var msg = state.Address is not null
+            ? KeyMap.ResolveAddressKey(key, Keyboard.Modifiers)
+            : state.Focused.Search is not null
             ? KeyMap.ResolveSearchKey(key, Keyboard.Modifiers)
             : state.Focused.Leap is not null
                 ? KeyMap.ResolveLeapKey(key, Keyboard.Modifiers, state, ModeBox.Text.Length == 0)
@@ -124,7 +139,12 @@ public sealed partial class MainWindow
         }
 
         var pane = loop.State.Focused;
-        if (pane.Search is not null)
+        if (loop.State.Address is not null)
+        {
+            // Unlike a search, an address half typed is not a destination: clicking away cancels it.
+            Dispatch(new Msg.EndAddress(Submit: false));
+        }
+        else if (pane.Search is not null)
         {
             Dispatch(new Msg.EndSearch(Restore: false));
         }

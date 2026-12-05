@@ -194,4 +194,13 @@ public abstract record Effect
     /// here: the pattern for a single letter runs to tens of kilobytes.
     /// </summary>
     public sealed record ExpandMigemo(string Word) : Effect;
+
+    /// <summary>
+    /// Finds out where <paramref name="Path"/> - typed in the address bar or picked from a list -
+    /// really is: quotes trimmed, <c>%VARS%</c> expanded, relative to <paramref name="BaseDirectory"/>,
+    /// every segment in its real letter case. A folder reports <see cref="Msg.JumpResolved"/>; a file
+    /// reports its folder with the file as the name to reveal; anything else
+    /// <see cref="Msg.JumpFailed"/> carrying <paramref name="Path"/> as given.
+    /// </summary>
+    public sealed record ResolveJump(PaneId Pane, string Path, string? BaseDirectory) : Effect;
 }

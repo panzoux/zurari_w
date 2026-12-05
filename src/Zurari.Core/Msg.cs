@@ -368,7 +368,7 @@ public abstract record Msg
     /// <c>c</c> / <c>m</c>. Copies (or moves, when <paramref name="IsMove"/>) the focused column's
     /// marked entries - or, with none marked, the entry under its cursor - into the other pane's
     /// "directory under the cursor": the folder the other cursor is on, else that column's own
-    /// location. Refused with a notice when there is no second pane, when that directory is the
+    /// location. With one pane, opens the destination picker (7c) instead. Refused with a notice when that directory is the
     /// drive list, or when it is one of the sources or inside one. Otherwise exactly
     /// <see cref="PasteRequested"/>.
     /// </summary>
@@ -538,4 +538,58 @@ public abstract record Msg
     /// every open search or Leap that still has the word among its segments, and dropped otherwise.
     /// </summary>
     public sealed record MigemoExpanded(string Word, System.Text.RegularExpressions.Regex? Pattern) : Msg;
+
+    /// <summary>
+    /// Opens a picker over the drive pane's places (<c>b</c>) or the history (<c>h</c>), aimed at the
+    /// focused pane. An empty list is a notice instead. Ignored while renaming, while a search or Leap
+    /// is open, or while a picker or the address bar already is. <see cref="PickerKind.Destination"/>
+    /// is only opened by <see cref="CopyToOtherPane"/> and is ignored here.
+    /// </summary>
+    public sealed record OpenPicker(PickerKind Kind) : Msg;
+
+    /// <summary>The picker's filter text is now <paramref name="Text"/>; the first visible row is highlighted.</summary>
+    public sealed record PickerTextChanged(string Text) : Msg;
+
+    /// <summary>Moves the picker's highlight by <paramref name="Delta"/> rows, stopping at the ends.</summary>
+    public sealed record PickerStep(int Delta) : Msg;
+
+    /// <summary>Highlights visible row <paramref name="Index"/> (a click). Ignored out of range.</summary>
+    public sealed record PickerSelect(int Index) : Msg;
+
+    /// <summary>
+    /// Enter: closes the picker and goes to the highlighted folder (<see cref="Effect.ResolveJump"/>),
+    /// or copies / moves there for a destination picker. Ignored with nothing highlighted.
+    /// </summary>
+    public sealed record PickerConfirm : Msg;
+
+    /// <summary>Esc: closes the picker, doing nothing.</summary>
+    public sealed record PickerCancel : Msg;
+
+    /// <summary>
+    /// Ctrl+L: opens the address bar on the focused column's folder. Ignored like <see cref="OpenPicker"/>.
+    /// </summary>
+    public sealed record BeginAddress : Msg;
+
+    /// <summary>The address bar now holds <paramref name="Text"/>.</summary>
+    public sealed record AddressTextChanged(string Text) : Msg;
+
+    /// <summary>
+    /// Closes the address bar. <paramref name="Submit"/> (Enter) goes to what was typed, unless it is
+    /// blank; otherwise (Esc, a click elsewhere) nothing happens.
+    /// </summary>
+    public sealed record EndAddress(bool Submit) : Msg;
+
+    /// <summary>
+    /// A <see cref="Effect.ResolveJump"/> found <paramref name="Directory"/> (full path, real case).
+    /// <paramref name="Pane"/> shows the whole chain to it - drive list, root, each folder down -
+    /// and focuses it, with the cursor on <paramref name="RevealName"/> when a file was asked for.
+    /// Ignored for a pane that no longer exists.
+    /// </summary>
+    public sealed record JumpResolved(PaneId Pane, string Directory, string? RevealName) : Msg;
+
+    /// <summary>
+    /// A <see cref="Effect.ResolveJump"/> for <paramref name="Path"/> (as asked) found nothing. A
+    /// notice, and <paramref name="Path"/> leaves the history if it was there (zrr).
+    /// </summary>
+    public sealed record JumpFailed(string Path, string Error) : Msg;
 }
