@@ -66,6 +66,7 @@ internal static class KeyMap
             (Key.B, ModifierKeys.Shift) => new Msg.PinEntryAtCursor(state.Focused.FocusedRef),
             (Key.H, ModifierKeys.None) => new Msg.OpenPicker(PickerKind.History),
             (Key.L, ModifierKeys.Control) => new Msg.BeginAddress(),
+            (Key.L, ModifierKeys.Shift) => new Msg.OpenReports(),
             _ => null,
         };
     }
@@ -86,6 +87,24 @@ internal static class KeyMap
     };
 
     private const int PickerPage = 10;
+
+    /// <summary>
+    /// The message for a key the report window owns (7d), or <c>null</c>. ↑↓ (Ctrl+P / Ctrl+N, PageUp /
+    /// PageDown by ten) move between rows, Shift+↑↓ between reports, Enter goes to the row's item, Esc
+    /// closes. Space, <c>a</c> and <c>u</c> are 7e's (tick, tick all, undo).
+    /// </summary>
+    public static Msg? ResolveReportKey(Key key, ModifierKeys modifiers) => (key, modifiers) switch
+    {
+        (Key.Up, ModifierKeys.None) or (Key.P, ModifierKeys.Control) => new Msg.ReportStep(-1),
+        (Key.Down, ModifierKeys.None) or (Key.N, ModifierKeys.Control) => new Msg.ReportStep(1),
+        (Key.PageUp, ModifierKeys.None) => new Msg.ReportStep(-PickerPage),
+        (Key.PageDown, ModifierKeys.None) => new Msg.ReportStep(PickerPage),
+        (Key.Up, ModifierKeys.Shift) => new Msg.ReportSwitch(-1),
+        (Key.Down, ModifierKeys.Shift) => new Msg.ReportSwitch(1),
+        (Key.Enter, ModifierKeys.None) => new Msg.ReportConfirm(),
+        (Key.Escape, ModifierKeys.None) or (Key.L, ModifierKeys.Shift) => new Msg.CloseReports(),
+        _ => null,
+    };
 
     /// <summary>The message for a key the address bar owns: Enter goes, Esc cancels. Anything else is typing.</summary>
     public static Msg? ResolveAddressKey(Key key, ModifierKeys modifiers) => (key, modifiers) switch

@@ -165,6 +165,9 @@ public sealed class WorkerRuntime : IDisposable
     /// <summary>Where pinned places are kept. Injected so tests do not touch the real settings file.</summary>
     private readonly UserSettingsStore _settings;
 
+    /// <summary>Where <see cref="Effect.AppendOperationLog"/> writes; <c>null</c> (tests) writes nowhere.</summary>
+    private readonly OperationLogFile? _operationLog;
+
     /// <summary>
     /// Explorer's own name for a path, or <c>null</c> when it has none. Injected for the same reason
     /// favorites and the bin are: it comes from the shell, and Runtime may not reference Shell.
@@ -357,7 +360,8 @@ public sealed class WorkerRuntime : IDisposable
         Func<string, int, byte[]?>? shellThumbnail = null,
         TimeSpan? shellThumbnailBudget = null,
         Lazy<MigemoService>? migemo = null,
-        Func<string?>? locateKbdDnd = null)
+        Func<string?>? locateKbdDnd = null,
+        OperationLogFile? operationLog = null)
     {
         ArgumentNullException.ThrowIfNull(post);
         if (workerCount < 1)
@@ -378,6 +382,7 @@ public sealed class WorkerRuntime : IDisposable
         _places = places;
         _trash = trash;
         _settings = settings ?? new UserSettingsStore();
+        _operationLog = operationLog;
         _displayName = displayName;
         _shellThumbnails = shellThumbnail is null
             ? null
@@ -406,7 +411,7 @@ public sealed class WorkerRuntime : IDisposable
         // can reorder them: the writer channel is FIFO with a single reader.
         var target = effect switch
         {
-            Effect.SetPaneViews or Effect.SetCollapsedGroups or Effect.SetPinned => _settingsChannel,
+            Effect.SetPaneViews or Effect.SetCollapsedGroups or Effect.SetPinned or Effect.AppendOperationLog => _settingsChannel,
             Effect.ExpandMigemo => _migemoChannel,
             _ => _channel,
         };
@@ -541,6 +546,9 @@ public sealed class WorkerRuntime : IDisposable
                 break;
             case Effect.SetPinned setPinned:
                 ExecuteSetPinned(setPinned);
+                break;
+            case Effect.AppendOperationLog append:
+                _operationLog?.Append(append.Report);
                 break;
             case Effect.ExpandMigemo expand:
                 _post(new Msg.MigemoExpanded(expand.Word, _migemo?.Value.Expand(expand.Word)));
@@ -819,10 +827,15 @@ public sealed class WorkerRuntime : IDisposable
                 return;
             }
 
+            ReportOne(OperationKind.Rename, new OperationRecord(source, destination, OperationOutcome.Ok));
             _post(new Msg.RenameCompleted(effect.At, effect.Location, effect.NewName));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
+            ReportOne(
+                OperationKind.Rename,
+                new OperationRecord(
+                    Path.Combine(parent, effect.OldName), Path.Combine(parent, effect.NewName), OperationOutcome.Failed, ex.Message));
             _post(new Msg.RenameFailed(ex.Message));
         }
     }
@@ -854,6 +867,7 @@ public sealed class WorkerRuntime : IDisposable
                 }
 
                 Directory.CreateDirectory(path);
+                ReportOne(OperationKind.NewFolder, new OperationRecord(null, path, OperationOutcome.Ok));
                 _post(new Msg.FolderCreated(effect.At, effect.Location, name));
                 return;
             }
@@ -865,6 +879,10 @@ public sealed class WorkerRuntime : IDisposable
             _post(new Msg.NoticeRaised($"フォルダーを作れません: {ex.Message}"));
         }
     }
+
+    /// <summary>A one-row operation report (7d), sent ahead of the operation's own completion message.</summary>
+    private void ReportOne(OperationKind kind, OperationRecord record) =>
+        _post(new Msg.OperationFinished(kind, DateTime.Now, [record]));
 
     private void ExecuteReadDirectory(Effect.ReadDirectory effect)
     {

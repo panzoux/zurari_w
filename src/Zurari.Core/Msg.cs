@@ -599,4 +599,36 @@ public abstract record Msg
     /// notice, and <paramref name="Path"/> leaves the history if it was there (zrr).
     /// </summary>
     public sealed record JumpFailed(string Path, string Error) : Msg;
+
+    /// <summary>
+    /// An operation ended (7d): one row per top-level item, stamped <paramref name="FinishedAt"/> by
+    /// whoever performed it. Becomes the newest of <see cref="AppState.Reports"/> and is appended to
+    /// the operation log. Sent before the operation's own completion message. No rows, no report.
+    /// </summary>
+    public sealed record OperationFinished(
+        OperationKind Kind, DateTime FinishedAt, ImmutableArray<OperationRecord> Records) : Msg;
+
+    /// <summary>Shift+L: the report window on the newest report; a notice when there is none.</summary>
+    public sealed record OpenReports : Msg;
+
+    /// <summary>Moves the report window's row cursor by <paramref name="Delta"/>, clamped.</summary>
+    public sealed record ReportStep(int Delta) : Msg;
+
+    /// <summary>
+    /// Shows an older (<paramref name="Delta"/> &gt; 0) or newer report, clamped; its first row is
+    /// highlighted.
+    /// </summary>
+    public sealed record ReportSwitch(int Delta) : Msg;
+
+    /// <summary>Highlights row <paramref name="Index"/> of the shown report (a click). Out of range: no-op.</summary>
+    public sealed record ReportSelect(int Index) : Msg;
+
+    /// <summary>
+    /// Enter in the report window: closes it and jumps to the highlighted row's destination (its
+    /// source when there is none) with the item under the cursor.
+    /// </summary>
+    public sealed record ReportConfirm : Msg;
+
+    /// <summary>Esc: closes the report window.</summary>
+    public sealed record CloseReports : Msg;
 }

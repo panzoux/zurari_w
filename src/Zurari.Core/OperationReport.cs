@@ -1,0 +1,171 @@
+using System.Collections.Immutable;
+
+namespace Zurari.Core;
+
+/// <summary>What an <see cref="OperationReport"/> reports on (7d).</summary>
+public enum OperationKind
+{
+    /// <summary>Copied by the job engine or a shell drop.</summary>
+    Copy,
+
+    /// <summary>Moved by the job engine or a shell drop.</summary>
+    Move,
+
+    /// <summary>Sent to the recycle bin.</summary>
+    Delete,
+
+    /// <summary>Deleted outright (Shift+Delete).</summary>
+    Purge,
+
+    /// <summary>Renamed in place.</summary>
+    Rename,
+
+    /// <summary>A new folder was made.</summary>
+    NewFolder,
+}
+
+/// <summary>How one item of an operation ended.</summary>
+public enum OperationOutcome
+{
+    /// <summary>Done (perhaps with some files inside skipped - see <see cref="OperationRecord.SkippedInside"/>).</summary>
+    Ok,
+
+    /// <summary>Left alone: a same-named entry was there and the user chose to skip, or the job stopped first.</summary>
+    Skipped,
+
+    /// <summary>Tried and failed; <see cref="OperationRecord.Reason"/> says why.</summary>
+    Failed,
+}
+
+/// <summary>The filesystem action that would undo one row (7e runs it).</summary>
+public abstract record Reversal
+{
+    private protected Reversal()
+    {
+    }
+
+    /// <summary>Move <paramref name="From"/> back to <paramref name="To"/> - the undo of a move or a rename.</summary>
+    public sealed record MoveBack(string From, string To) : Reversal;
+
+    /// <summary>
+    /// Send <paramref name="Path"/> to the recycle bin - the undo of a copy or a new folder. Recycled
+    /// rather than deleted, so an undo made by mistake can still be recovered.
+    /// </summary>
+    public sealed record Recycle(string Path) : Reversal;
+}
+
+/// <summary>Whether a row can be undone: ✓, × (with why), or - (never).</summary>
+public abstract record UndoAvailability
+{
+    private protected UndoAvailability()
+    {
+    }
+
+    /// <summary>✓: undoing runs <paramref name="Reversal"/>.</summary>
+    public sealed record Available(Reversal Reversal) : UndoAvailability;
+
+    /// <summary>×: the kind of operation can be undone, but this row cannot - <paramref name="Reason"/>.</summary>
+    public sealed record Unavailable(string Reason) : UndoAvailability;
+
+    /// <summary>-: nothing to undo (a failed or skipped row, a permanent delete).</summary>
+    public sealed record NotApplicable : UndoAvailability
+    {
+        /// <summary>The one instance.</summary>
+        public static readonly NotApplicable Instance = new();
+    }
+}
+
+/// <summary>
+/// One row of an <see cref="OperationReport"/>: what happened to one top-level item - a file, or a
+/// folder with everything in it, which is what an undo would reverse.
+/// </summary>
+/// <param name="Source">Where it was, or <c>null</c> (a new folder has no source).</param>
+/// <param name="Destination">Where it went, or <c>null</c> (a delete has no destination).</param>
+/// <param name="Outcome">How it ended.</param>
+/// <param name="Reason">Why it failed or was skipped; <c>null</c> when it simply worked.</param>
+/// <param name="SkippedInside">Files inside a folder left alone because a same-named one was already there.</param>
+/// <param name="Overwrote">
+/// Something same-named was already at the destination and was replaced (or, for a shell drop,
+/// perhaps kept beside it) - so moving or recycling the result would not put things back.
+/// </param>
+public sealed record OperationRecord(
+    string? Source,
+    string? Destination,
+    OperationOutcome Outcome,
+    string? Reason = null,
+    int SkippedInside = 0,
+    bool Overwrote = false)
+{
+    /// <summary>
+    /// Whether this row of a <paramref name="kind"/> operation can be undone, and how. Pure: decided
+    /// from what the producer reported, not from the disk as it is now - 7e checks that just before
+    /// undoing.
+    /// </summary>
+    public UndoAvailability UndoFor(OperationKind kind)
+    {
+        if (Outcome != OperationOutcome.Ok || kind == OperationKind.Purge)
+        {
+            return UndoAvailability.NotApplicable.Instance;
+        }
+
+        if (kind == OperationKind.Delete)
+        {
+            return new UndoAvailability.Unavailable("ごみ箱からの復元はまだできません。ごみ箱から戻してください");
+        }
+
+        if (Overwrote)
+        {
+            return new UndoAvailability.Unavailable("行き先に同名の項目があった (上書き・両方残す) ため戻せません");
+        }
+
+        if (SkippedInside > 0)
+        {
+            return new UndoAvailability.Unavailable(
+                $"中の {SkippedInside} 件を飛ばしたため、元からあった項目と区別できません");
+        }
+
+        return kind switch
+        {
+            OperationKind.Copy when Destination is { } copy => new UndoAvailability.Available(new Reversal.Recycle(copy)),
+            OperationKind.NewFolder when Destination is { } folder => new UndoAvailability.Available(new Reversal.Recycle(folder)),
+            OperationKind.Move or OperationKind.Rename when Source is { } from && Destination is { } to =>
+                new UndoAvailability.Available(new Reversal.MoveBack(to, from)),
+            _ => new UndoAvailability.Unavailable("元に戻す情報がありません"),
+        };
+    }
+}
+
+/// <summary>
+/// The result of one operation (7d, after rwf's Operation Report): one row per top-level item, with
+/// its outcome and whether it can be undone. Kept in <see cref="AppState.Reports"/>.
+/// </summary>
+/// <param name="Id">Unique within the session, increasing - newer reports have larger ids.</param>
+/// <param name="Kind">What the operation was.</param>
+/// <param name="FinishedAt">When it ended (local time, stamped by whoever performed it).</param>
+/// <param name="Records">One row per top-level item, in the order they were handled.</param>
+public sealed record OperationReport(int Id, OperationKind Kind, DateTime FinishedAt, ImmutableArray<OperationRecord> Records)
+{
+    /// <summary>Rows whose undo is ✓.</summary>
+    public int UndoableCount
+    {
+        get
+        {
+            var count = 0;
+            foreach (var record in Records)
+            {
+                if (record.UndoFor(Kind) is UndoAvailability.Available)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+    }
+}
+
+/// <summary>The open report window (Shift+L): which report, which row, and the pane Enter jumps in.</summary>
+/// <param name="Pane">The pane a jump goes to.</param>
+/// <param name="ReportId">The report shown - one of <see cref="AppState.Reports"/>.</param>
+/// <param name="Cursor">The highlighted row of that report.</param>
+public sealed record ReportViewState(PaneId Pane, int ReportId, int Cursor);

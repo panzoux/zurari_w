@@ -792,6 +792,127 @@ public static class StateProjection
             title, picker.Query.Text, rows, picker.Cursor, $"{picker.Visible.Length}{pending} / {picker.Items.Length}");
     }
 
+    /// <summary>The report window (7d), drawn by <see cref="Zurari.Controls.OperationReportView"/>.</summary>
+    /// <param name="Title">The shown report: <c>移動 レポート</c>.</param>
+    /// <param name="Counts">When, how many rows, how many can be undone.</param>
+    /// <param name="Reports">Every kept report, newest first: <c>14:32 移動 4</c>.</param>
+    /// <param name="SelectedReport">The shown report's place in <paramref name="Reports"/>.</param>
+    /// <param name="Rows">The shown report's rows.</param>
+    /// <param name="SelectedRow">The highlighted row.</param>
+    /// <param name="Detail">The highlighted row in full: paths, and why it failed or cannot be undone.</param>
+    public sealed record ReportVm(
+        string Title,
+        string Counts,
+        IReadOnlyList<Zurari.Controls.ReportListItem> Reports,
+        int SelectedReport,
+        IReadOnlyList<Zurari.Controls.ReportRowItem> Rows,
+        int SelectedRow,
+        string Detail);
+
+    /// <summary>Projects the open report window, or <c>null</c> when it is closed.</summary>
+    public static ReportVm? ProjectReport(AppState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.ReportView is not { } view || state.ReportById(view.ReportId) is not { } report)
+        {
+            return null;
+        }
+
+        var reports = new List<Zurari.Controls.ReportListItem>(state.Reports.Length);
+        var selectedReport = 0;
+        for (var i = 0; i < state.Reports.Length; i++)
+        {
+            var kept = state.Reports[i];
+            reports.Add(new Zurari.Controls.ReportListItem(
+                $"{kept.FinishedAt:HH\\:mm} {KindName(kept.Kind)} {kept.Records.Length}"));
+            if (kept.Id == report.Id)
+            {
+                selectedReport = i;
+            }
+        }
+
+        var rows = new List<Zurari.Controls.ReportRowItem>(report.Records.Length);
+        foreach (var record in report.Records)
+        {
+            rows.Add(ReportRow(report.Kind, record));
+        }
+
+        var counts = $"{report.FinishedAt:MM-dd HH\\:mm}  {report.Records.Length} 件  取り消せる {report.UndoableCount}";
+        return new ReportVm(
+            KindName(report.Kind) + " レポート",
+            counts,
+            reports,
+            selectedReport,
+            rows,
+            view.Cursor,
+            ReportDetail(report.Kind, report.Records[view.Cursor]));
+    }
+
+    private static string KindName(OperationKind kind) => kind switch
+    {
+        OperationKind.Copy => "コピー",
+        OperationKind.Move => "移動",
+        OperationKind.Delete => "削除",
+        OperationKind.Purge => "完全に削除",
+        OperationKind.Rename => "名前変更",
+        _ => "新しいフォルダー",
+    };
+
+    private static Zurari.Controls.ReportRowItem ReportRow(OperationKind kind, OperationRecord record)
+    {
+        var source = record.Source is { } s ? NameOf(s) : string.Empty;
+        var destination = kind switch
+        {
+            OperationKind.Delete => "ごみ箱",
+            OperationKind.Purge => "(完全に削除)",
+            OperationKind.Rename => record.Destination is { } renamed ? NameOf(renamed) : string.Empty,
+            _ => record.Destination is { } d
+                ? (record.Source is null ? d : System.IO.Path.GetDirectoryName(d) ?? d)
+                : string.Empty,
+        };
+        var (result, tone) = record.Outcome switch
+        {
+            OperationOutcome.Ok => ("OK", Zurari.Controls.ReportRowTone.Normal),
+            OperationOutcome.Skipped => ("スキップ", Zurari.Controls.ReportRowTone.Dim),
+            _ => ("失敗", Zurari.Controls.ReportRowTone.Error),
+        };
+        var undo = record.UndoFor(kind) switch
+        {
+            UndoAvailability.Available => Zurari.Controls.ReportUndoMark.Available,
+            UndoAvailability.Unavailable => Zurari.Controls.ReportUndoMark.Unavailable,
+            _ => Zurari.Controls.ReportUndoMark.NotApplicable,
+        };
+        return new Zurari.Controls.ReportRowItem(source, destination, result, undo, tone);
+    }
+
+    /// <summary>The highlighted row in full: where from and to, then what went wrong or why it cannot be undone.</summary>
+    private static string ReportDetail(OperationKind kind, OperationRecord record)
+    {
+        var paths = (record.Source, record.Destination) switch
+        {
+            ({ } from, { } to) => $"{from} → {to}",
+            ({ } from, null) => from,
+            (null, { } to) => to,
+            _ => string.Empty,
+        };
+        var why = record.Outcome switch
+        {
+            OperationOutcome.Failed => "失敗: " + (record.Reason ?? "理由不明"),
+            OperationOutcome.Skipped => "スキップ: " + (record.Reason ?? "飛ばしました"),
+            _ => record.UndoFor(kind) switch
+            {
+                UndoAvailability.Unavailable u => "取り消せません: " + u.Reason,
+                UndoAvailability.Available { Reversal: Reversal.Recycle } => "取り消すとごみ箱へ送ります (7e)",
+                UndoAvailability.Available { Reversal: Reversal.MoveBack } => "取り消すと元の場所へ戻します (7e)",
+                _ => "取り消しの対象外です",
+            },
+        };
+        return paths.Length == 0 ? why : paths + Environment.NewLine + why;
+    }
+
+    private static string NameOf(string path) =>
+        System.IO.Path.GetFileName(path.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : path;
+
     /// <summary>Projects the path bar and status bar. Pure - see <see cref="StatusBarVm"/>.</summary>
     public static StatusBarVm ProjectStatusBar(AppState state)
     {
@@ -875,6 +996,11 @@ public static class StateProjection
             return "Enter 移動  Esc 取消  (フォルダー・ファイル・%変数%・相対パス)";
         }
 
+        if (state.ReportView is not null)
+        {
+            return "↑↓ 行  Shift+↑↓ レポート  Enter その場所へ  Esc 閉じる";
+        }
+
         if (state.Focused.Search is not null)
         {
             return "↑↓ 前後の一致  Ctrl+R 正規表現  Enter 確定  Esc 取消";
@@ -898,7 +1024,7 @@ public static class StateProjection
         var split = state.Panes.Length == 2
             ? "Tab 切替  c/m コピー/移動  o 同期  Shift+O 入替  Ctrl+W 閉じる"
             : "Ctrl+W 分割";
-        return $"/ 検索  F3 Leap    b ピン  h 履歴  Ctrl+L アドレス    S 並べ替え    Ctrl+Shift+. {hidden}    Ctrl+D ピン留め    - 他のウィンドウへ送る    {split}";
+        return $"/ 検索  F3 Leap    b ピン  h 履歴  Ctrl+L アドレス  Shift+L 操作レポート    S 並べ替え    Ctrl+Shift+. {hidden}    Ctrl+D ピン留め    - 他のウィンドウへ送る    {split}";
     }
 
     private static string FieldLabel(SortMode mode) => mode switch

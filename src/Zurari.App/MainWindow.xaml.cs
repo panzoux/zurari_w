@@ -161,7 +161,8 @@ public sealed partial class MainWindow : Window, IDisposable
             post: PostToLoop, places: RootPlaces, trash: TrashPlaceRow, settings: settingsStore,
             displayName: Zurari.Shell.ShellDisplayName.For,
             shellThumbnail: Zurari.Shell.ShellThumbnailer.TryGetPng,
-            migemo: migemo);
+            migemo: migemo,
+            operationLog: new OperationLogFile());
         shellExecutor = new ShellEffectExecutor(post: PostToLoop);
         jobEngine = new JobEngine(post: PostToLoop);
         directoryWatcher = new DirectoryWatcher(post: PostToLoop);
@@ -1322,6 +1323,7 @@ public sealed partial class MainWindow : Window, IDisposable
         NoticeBar.Visibility = state.Notice is null ? Visibility.Collapsed : Visibility.Visible;
         RenderModeBar(state);
         RenderPicker(state);
+        RenderReport(state);
 
         // Keyboard focus follows the focused pane. By row, not by pane id: a swap keeps the focused
         // row, and the row already has the keyboard.

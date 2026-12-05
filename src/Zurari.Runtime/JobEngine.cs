@@ -137,6 +137,7 @@ public sealed class JobEngine : IDisposable
         jobCts ??= new CancellationTokenSource();
         var token = jobCts.Token;
         var affectedDirs = ComputeAffectedDirs(effect);
+        ItemTally? tally = null;
 
         try
         {
@@ -162,11 +163,13 @@ public sealed class JobEngine : IDisposable
             }
 
             var overwrite = decision == ConflictDecision.Overwrite;
+            tally = new ItemTally(effect.Sources, effect.DestDir, ComputeTopLevelStats(files));
             var progress = new JobProgressState(_post, effect.JobId)
             {
                 TotalFiles = files.Count,
                 TotalBytes = totalBytes,
                 Skipped = scanSkipped,
+                Items = tally,
             };
             progress.PostInitial();
 
@@ -185,20 +188,33 @@ public sealed class JobEngine : IDisposable
             }
 
             progress.MaybePost(force: true);
+            PostReport(effect.Kind, tally.Records(stopReason: null));
             _post(new Msg.JobCompleted(effect.JobId, progress.Skipped, affectedDirs));
         }
         catch (OperationCanceledException)
         {
+            PostReport(effect.Kind, tally?.Records(stopReason: "キャンセル"));
             _post(new Msg.JobCancelled(effect.JobId, affectedDirs));
         }
         catch (Exception ex)
         {
+            PostReport(effect.Kind, tally?.Records(stopReason: ex.Message, failed: true));
             _post(new Msg.JobFailed(effect.JobId, ex.Message));
         }
         finally
         {
             _jobCancellations.TryRemove(effect.JobId, out _);
             jobCts.Dispose();
+        }
+    }
+
+    /// <summary>The job's operation report (7d), ahead of its own completion message. Nothing done, no report.</summary>
+    private void PostReport(JobKind kind, ImmutableArray<OperationRecord>? records)
+    {
+        if (records is { IsEmpty: false } rows)
+        {
+            _post(new Msg.OperationFinished(
+                kind == JobKind.Move ? OperationKind.Move : OperationKind.Copy, DateTime.Now, rows));
         }
     }
 
@@ -323,9 +339,11 @@ public sealed class JobEngine : IDisposable
 
             var dest = Path.Combine(destDir, name);
             var destExists = Directory.Exists(dest) || File.Exists(dest);
+            progress.Items?.Started(name);
             if (destExists && !overwrite)
             {
                 progress.Skipped += stat.Count;
+                progress.Items?.WholeSkipped(name);
             }
             else
             {
@@ -352,6 +370,8 @@ public sealed class JobEngine : IDisposable
                 {
                     File.Move(trimmed, dest);
                 }
+
+                progress.Items?.WholeDone(name, overwrote: destExists);
             }
 
             progress.CompleteTopLevel(stat.Count, stat.Size);
@@ -364,13 +384,19 @@ public sealed class JobEngine : IDisposable
         var stats = new Dictionary<string, (long Size, int Count)>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in files)
         {
-            var separatorIndex = file.RelativePath.IndexOf(Path.DirectorySeparatorChar, StringComparison.Ordinal);
-            var topName = separatorIndex < 0 ? file.RelativePath : file.RelativePath[..separatorIndex];
+            var topName = TopName(file.RelativePath);
             stats.TryGetValue(topName, out var current);
             stats[topName] = (current.Size + file.Size, current.Count + 1);
         }
 
         return stats;
+    }
+
+    /// <summary>The top-level item a scanned file belongs to: the first segment of its relative path.</summary>
+    private static string TopName(string relativePath)
+    {
+        var separatorIndex = relativePath.IndexOf(Path.DirectorySeparatorChar, StringComparison.Ordinal);
+        return separatorIndex < 0 ? relativePath : relativePath[..separatorIndex];
     }
 
     private static void CopyFiles(
@@ -380,6 +406,8 @@ public sealed class JobEngine : IDisposable
         {
             token.ThrowIfCancellationRequested();
 
+            var top = TopName(file.RelativePath);
+            progress.Items?.Started(top);
             var destPath = Path.Combine(destDir, file.RelativePath);
             var destParent = Path.GetDirectoryName(destPath);
             if (!string.IsNullOrEmpty(destParent))
@@ -387,8 +415,10 @@ public sealed class JobEngine : IDisposable
                 Directory.CreateDirectory(destParent);
             }
 
-            if (File.Exists(destPath) && !overwrite)
+            var existed = File.Exists(destPath);
+            if (existed && !overwrite)
             {
+                progress.Items?.FileSkipped(top);
                 progress.Skipped++;
                 progress.AddBytes(file.Size);
                 progress.CompleteFile();
@@ -398,6 +428,7 @@ public sealed class JobEngine : IDisposable
 
             progress.CurrentFile = Path.GetFileName(file.RelativePath);
             CopyOneFile(file.FullPath, destPath, progress, token);
+            progress.Items?.FileCopied(top, overwrote: existed);
             progress.CopiedSourcePaths.Add(file.FullPath);
             progress.CompleteFile();
             progress.MaybePost(force: false);
@@ -612,6 +643,113 @@ public sealed class JobEngine : IDisposable
 
     private sealed record ScannedFile(string FullPath, string RelativePath, long Size);
 
+    /// <summary>
+    /// What happened to each top-level source - one report row each (7d): files copied, skipped
+    /// (a same-named one was there), whether anything was overwritten, and which item was in hand
+    /// when the job stopped.
+    /// </summary>
+    private sealed class ItemTally
+    {
+        private readonly ImmutableArray<string> _sources;
+        private readonly string _destDir;
+        private readonly Dictionary<string, (long Size, int Count)> _fileCounts;
+        private readonly Dictionary<string, Item> _items = new(StringComparer.OrdinalIgnoreCase);
+        private string? _current;
+
+        public ItemTally(ImmutableArray<string> sources, string destDir, Dictionary<string, (long Size, int Count)> fileCounts)
+        {
+            _sources = sources;
+            _destDir = destDir;
+            _fileCounts = fileCounts;
+        }
+
+        public void Started(string top)
+        {
+            _current = top;
+            if (!_items.ContainsKey(top))
+            {
+                _items[top] = new Item();
+            }
+        }
+
+        public void FileCopied(string top, bool overwrote)
+        {
+            var item = _items[top];
+            item.Done++;
+            item.Overwrote |= overwrote;
+        }
+
+        public void FileSkipped(string top) => _items[top].Skipped++;
+
+        public void WholeSkipped(string top) => _items[top].WholeSkipped = true;
+
+        public void WholeDone(string top, bool overwrote)
+        {
+            var item = _items[top];
+            item.WholeDone = true;
+            item.Overwrote |= overwrote;
+        }
+
+        /// <summary>
+        /// One row per source. <paramref name="stopReason"/> is <c>null</c> for a job that ran to the
+        /// end; otherwise why it stopped - the item in hand then is Failed (<paramref name="failed"/>)
+        /// or cut short, and the ones not reached are Skipped. A job stopped before anything started
+        /// has no rows.
+        /// </summary>
+        public ImmutableArray<OperationRecord> Records(string? stopReason, bool failed = false)
+        {
+            var completed = stopReason is null;
+            if (!completed && _items.Count == 0)
+            {
+                return [];
+            }
+
+            var rows = ImmutableArray.CreateBuilder<OperationRecord>(_sources.Length);
+            foreach (var source in _sources)
+            {
+                var trimmed = source.TrimEnd('\\', '/');
+                var name = Path.GetFileName(trimmed);
+                var destination = Path.Combine(_destDir, name);
+                if (!_items.TryGetValue(name, out var item))
+                {
+                    rows.Add(completed
+                        ? new OperationRecord(trimmed, destination, OperationOutcome.Ok)
+                        : new OperationRecord(trimmed, destination, OperationOutcome.Skipped, "中止したため未処理"));
+                    continue;
+                }
+
+                if (!completed && string.Equals(name, _current, StringComparison.OrdinalIgnoreCase))
+                {
+                    rows.Add(new OperationRecord(
+                        trimmed, destination, OperationOutcome.Failed, failed ? stopReason : $"{stopReason}: 途中で中止"));
+                    continue;
+                }
+
+                _fileCounts.TryGetValue(name, out var stat);
+                var allSkipped = item.WholeSkipped || (item.Done == 0 && item.Skipped > 0 && item.Skipped == stat.Count);
+                rows.Add(allSkipped
+                    ? new OperationRecord(trimmed, destination, OperationOutcome.Skipped, "同名の項目があったため飛ばしました")
+                    : new OperationRecord(
+                        trimmed, destination, OperationOutcome.Ok, SkippedInside: item.Skipped, Overwrote: item.Overwrote));
+            }
+
+            return rows.MoveToImmutable();
+        }
+
+        private sealed class Item
+        {
+            public int Done { get; set; }
+
+            public int Skipped { get; set; }
+
+            public bool Overwrote { get; set; }
+
+            public bool WholeSkipped { get; set; }
+
+            public bool WholeDone { get; set; }
+        }
+    }
+
     /// <summary>Mutable progress accumulator for a single job's execution, including throttling.</summary>
     private sealed class JobProgressState
     {
@@ -639,6 +777,9 @@ public sealed class JobEngine : IDisposable
         public string? CurrentFile { get; set; }
 
         public HashSet<string> CopiedSourcePaths { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>What happened to each top-level item, for the report (7d); <c>null</c> in tests of the loops alone.</summary>
+        public ItemTally? Items { get; init; }
 
         public void PostInitial() => _post(new Msg.JobProgress(_jobId, 0, TotalFiles, 0, TotalBytes, null));
 

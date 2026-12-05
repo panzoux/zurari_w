@@ -278,6 +278,7 @@ wappsw の実測から引き継ぐこと:
 - JobEngine が項目ごとに1行を Runtime のリング(1000件)と `%APPDATA%\zurari_w\operations.log` に書く
   (zrr の TSV 形式、10MB で `.1` へローテート、書き込み失敗は黙って諦める)。
 - Shift+L で Effect 経由で読み込み、`ListPicker` で表示する(確定は閉じるだけ)。
+- **改訂(2026-12-05、ユーザー決定)**: zrr の平らなログではなく rwf 7.6 の Operation Report 方式にする。操作ごとのレポート(上位項目ごとの行、結果、取り消し可否と逆操作)を Core が直近10件保持し、専用ウィンドウで表示(Enter はその場所へ)。ファイルへの TSV 追記は残す。取り消し / やり直しは 7e に分離。詳細は [phase7d 計画](../../../plan/phase7d-operation-log.md) と [phase7e 計画](../../../plan/phase7e-undo-redo.md)。
 
 ### キー割り当て(Phase 7 で増えるもの)
 

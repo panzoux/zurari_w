@@ -13,7 +13,8 @@ public static partial class Transition
     /// and not over another of themselves.
     /// </summary>
     private static bool CanOpenOverlay(AppState state) =>
-        state.Rename is null && !AnyModeOpen(state) && state.Picker is null && state.Address is null;
+        state.Rename is null && !AnyModeOpen(state) && state.Picker is null && state.Address is null
+        && state.ReportView is null;
 
     // ---- History -------------------------------------------------------------------------------
 
@@ -407,6 +408,11 @@ public static partial class Transition
         if (state.Address is { } address && state.IndexOfPane(address.Pane) < 0)
         {
             state = state with { Address = null };
+        }
+
+        if (state.ReportView is { } view && state.IndexOfPane(view.Pane) < 0)
+        {
+            state = state with { ReportView = null };
         }
 
         return state;

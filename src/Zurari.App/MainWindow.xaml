@@ -124,6 +124,12 @@
             <controls:ListPicker x:Name="Picker" HorizontalAlignment="Center" VerticalAlignment="Top"
                                  Margin="0,24,0,0" PreviewKeyDown="OnPickerPreviewKeyDown" />
         </Border>
+        <!-- The operation report window (7d, Shift+L). MainWindow.Reports.cs drives it. -->
+        <Border x:Name="ReportLayer" Background="#40000000" Visibility="Collapsed"
+                MouseLeftButtonDown="OnReportLayerMouseDown">
+            <controls:OperationReportView x:Name="Report" HorizontalAlignment="Center" VerticalAlignment="Top"
+                                          Margin="0,24,0,0" PreviewKeyDown="OnReportPreviewKeyDown" />
+        </Border>
         </Grid>
     </DockPanel>
 </Window>

@@ -18,6 +18,12 @@ public class ShellEffectExecutorTests
         {
             if (queue.TryDequeue(out var msg))
             {
+                // Each operation also reports itself first (7d) - see the report tests below.
+                if (msg is Msg.OperationFinished)
+                {
+                    continue;
+                }
+
                 return msg;
             }
 
@@ -25,6 +31,86 @@ public class ShellEffectExecutorTests
         }
 
         throw new TimeoutException("No message was posted within the timeout.");
+    }
+
+    /// <summary>The operation report (7d), which comes before the operation's own message.</summary>
+    private static Msg.OperationFinished WaitForReport(ConcurrentQueue<Msg> queue)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (queue.TryDequeue(out var msg))
+            {
+                return Assert.IsType<Msg.OperationFinished>(msg);
+            }
+
+            Thread.Sleep(10);
+        }
+
+        throw new TimeoutException("No report was posted within the timeout.");
+    }
+
+    [StaFact]
+    public void A_delete_reports_a_row_per_target_and_a_purge_reports_as_one()
+    {
+        var dir = CreateTempDir();
+        try
+        {
+            var first = Path.Combine(dir, "a.txt");
+            var second = Path.Combine(dir, "b.txt");
+            File.WriteAllText(first, "a");
+            File.WriteAllText(second, "b");
+
+            var queue = new ConcurrentQueue<Msg>();
+            using var executor = new ShellEffectExecutor(queue.Enqueue);
+            executor.Submit(new Effect.DeleteToRecycleBin(Col(0), new Location.RealDirectory(dir), [first]));
+            var deleted = WaitForReport(queue);
+            Assert.IsType<Msg.ShellOpCompleted>(WaitForMsg(queue, TimeSpan.FromSeconds(15)));
+
+            Assert.Equal(OperationKind.Delete, deleted.Kind);
+            Assert.Equal([new OperationRecord(first, null, OperationOutcome.Ok)], deleted.Records);
+
+            executor.Submit(new Effect.DeleteToRecycleBin(Col(0), new Location.RealDirectory(dir), [second], Permanent: true));
+            Assert.Equal(OperationKind.Purge, WaitForReport(queue).Kind);
+            Assert.IsType<Msg.ShellOpCompleted>(WaitForMsg(queue, TimeSpan.FromSeconds(15)));
+        }
+        finally
+        {
+            TempDirectory.Delete(dir);
+        }
+    }
+
+    [StaFact]
+    public void A_drop_reports_its_rows_and_marks_a_name_already_taken()
+    {
+        var srcDir = CreateTempDir();
+        var destDir = CreateTempDir();
+        try
+        {
+            var fresh = Path.Combine(srcDir, "fresh.txt");
+            var taken = Path.Combine(srcDir, "taken.txt");
+            File.WriteAllText(fresh, "new");
+            File.WriteAllText(taken, "new");
+            File.WriteAllText(Path.Combine(destDir, "taken.txt"), "old");
+
+            var queue = new ConcurrentQueue<Msg>();
+            using var executor = new ShellEffectExecutor(queue.Enqueue, suppressUi: true);
+            executor.Submit(new Effect.ShellCopyOrMove(Col(0), new Location.RealDirectory(destDir), destDir, [fresh, taken], IsMove: false));
+
+            var report = WaitForReport(queue);
+            Assert.Equal(OperationKind.Copy, report.Kind);
+            Assert.Equal(
+                [
+                    new OperationRecord(fresh, Path.Combine(destDir, "fresh.txt"), OperationOutcome.Ok),
+                    new OperationRecord(taken, Path.Combine(destDir, "taken.txt"), OperationOutcome.Ok, Overwrote: true),
+                ],
+                report.Records);
+        }
+        finally
+        {
+            TempDirectory.Delete(srcDir);
+            TempDirectory.Delete(destDir);
+        }
     }
 
     [StaFact]

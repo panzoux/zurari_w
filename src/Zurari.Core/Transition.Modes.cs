@@ -34,6 +34,7 @@ public static partial class Transition
     /// </summary>
     private static bool CanOpenMode(AppState state) =>
         state.Rename is null && !AnyModeOpen(state) && state.Picker is null && state.Address is null
+        && state.ReportView is null
         && state.Focused.FocusedColumnOrNull is not null;
 
     /// <summary>Asks for the migemo expansion of every word in <paramref name="query"/> not asked for yet.</summary>

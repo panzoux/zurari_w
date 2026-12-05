@@ -28,6 +28,12 @@ public class WorkerRuntimeTests
         {
             if (queue.TryDequeue(out var msg))
             {
+                // A rename or new folder also reports itself (7d) - covered in OperationReportRuntimeTests.
+                if (msg is Msg.OperationFinished)
+                {
+                    continue;
+                }
+
                 return msg;
             }
 

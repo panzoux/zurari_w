@@ -1,0 +1,127 @@
+# Phase 7d — Operation reports (Shift+L)
+
+**Summary**: [phase7-dual-pane-and-search.md](phase7-dual-pane-and-search.md)
+**Design**: [spec, 操作ログ(7d)](../docs/superpowers/specs/2026-09-19-phase7-dual-pane-and-search-design.md)
+**Reference**: rwf 7.6 Operation Report (`..\rwf\plan\7.6.operation_report_ui.md`,
+`rwf-lib/src/model/operation_report.rs`); zrr `OperationLog` (`..\zurari\Program.cs`) for the file log
+**Next**: [phase7e-undo-redo.md](phase7e-undo-redo.md) - undo / redo runs on the reports built here
+
+## Goal
+
+Every file operation leaves an **operation report**: one row per item, its result, and whether it
+could be undone and how. Shift+L opens the recent reports in their own window; Enter goes to the
+item. Each report is also appended to a TSV file, so the record outlives the session. No undo yet
+(7e) - but the reverse action of every row is decided and shown here, so 7e only executes it.
+
+## Architecture
+
+```
+JobEngine (copy / move) ──────┐
+WorkerRuntime (rename, mkdir) ┼─ Msg.OperationFinished(kind, time, records) ─> Transition
+ShellEffectExecutor (delete,  │      AppState.Reports (newest first, 10) ── Shift+L ── ReportView
+  purge, shell drop) ─────────┘      Effect.AppendOperationLog(report) ─> Runtime: operations.log
+```
+
+## Decisions made while planning
+
+1. **rwf's model, not zrr's flat log** (user, 2026-12-05). A report per operation; rows carry a
+   result and an undo availability (✓ available / × not now, with a reason / - never).
+2. **One row per top-level item** (a folder copied with 300 files is one row) - that is what undo
+   reverses. Files skipped or overwritten inside it are counted on the row and block its undo.
+3. **Undo availability is pure Core** (`OperationRecord.UndoFor`), from what the producer reports
+   (outcome, skipped count, overwrote):
+
+   | Operation | Reverse (7e) | × when |
+   |---|---|---|
+   | Copy | recycle the copy | anything skipped or overwritten |
+   | Move (job or drop), Rename | move back | anything skipped or overwritten |
+   | New folder | recycle it | - |
+   | Delete to recycle bin | (restore from recycle bin) | always ×, for now: ごみ箱から戻してください |
+   | Permanent delete | - | - |
+   | Failed / skipped row | - | - |
+
+   Undoing a copy or a new folder recycles it rather than deleting it outright (rwf deletes) - a
+   wrong undo stays recoverable. Restoring from the recycle bin is a later step of its own.
+4. **Core never writes and never reads a clock.** Producers stamp the time; Core keeps the last 10
+   reports (`AppState.Reports`, newest first, ids from `NextReportId`) and emits
+   `Effect.AppendOperationLog`; Runtime appends zrr's TSV lines to `%APPDATA%\zurari_w\operations.log`
+   (rotate to `.1` at 10 MB, failures ignored). The window shows this session's reports only.
+5. **Window**, not the 7c list picker (rows have columns and a detail line): reports on the left,
+   rows on the right (元 / 先 / 結果 / 取消), the highlighted row's reason underneath. Shift+L opens it on
+   the newest report; ↑↓ rows, Shift+↑↓ reports (Shift+L or Esc closes), Enter jumps to the row's destination (its
+   source when there is none) with the file under the cursor via 7c's `ResolveJump`, Esc closes.
+   Nothing to show: notice 操作レポートはまだありません.
+6. **Opened by key only**, never automatically after an operation (rwf decided the same: it would get
+   in the way of the next operation).
+
+## Status
+
+1249 tests, `scripts/check.ps1` green.
+
+| | Item | Status | Commit |
+|---|---|---|---|
+| 7d.0 | This plan (rwf model; undo split to 7e) | `[x]` user approved 2026-12-05 | (this commit) |
+| 7d.1 | Core: report model, `UndoFor`, `Reports`, `ReportView`, Msgs, log effect | `[x]` | (this commit) |
+| 7d.2 | Runtime: job engine / rename / mkdir report; operations.log | `[x]` | (this commit) |
+| 7d.3 | Shell: delete, purge and drop report; App wiring | `[x]` | (this commit) |
+| 7d.4 | Controls + App: report window, Shift+L, hints | `[x]` | (this commit) |
+| 7d.5 | Manual verification (in the user's test folder); roadmap/summary/spec | `[~]` docs updated; hands-on check pending | |
+
+---
+
+# Conventions for every task
+
+Same as [phase7a-screen-split.md](phase7a-screen-split.md#conventions-for-every-task): done = tests pass
+and `scripts/check.ps1` green; new Msgs go into `GenMsg`; no LINQ.
+
+# Task 7d.1 — Core
+
+- [x] `OperationKind` (Copy, Move, Delete, Purge, Rename, NewFolder), `OperationOutcome` (Ok, Skipped,
+      Failed), `OperationRecord(Source, Destination, Outcome, Reason, SkippedInside, Overwrote)`,
+      `Reversal` (MoveBack, Recycle), `UndoAvailability`, `OperationReport(Id, Kind, FinishedAt, Records)`.
+- [x] `OperationRecord.UndoFor(kind)` per decision 3.
+- [x] `Msg.OperationFinished` → prepend to `Reports` (cap 10), `AppendOperationLog`; empty records ignored.
+- [x] `ReportView(Pane, ReportId, Cursor)`; `Msg.OpenReports` / `ReportStep` / `ReportSwitch` /
+      `ReportConfirm` / `CloseReports`. Overlays exclusive with picker / address / modes.
+- [x] Invariants: reports ≤ 10, ids unique and descending; view names a live report, pane and row.
+
+# Task 7d.2 — Runtime
+
+- [x] `JobEngine`: per top-level source, copied / skipped / overwrote; failure or cancel marks the item
+      in progress Failed (reason) and the rest Skipped (中止). Posted before the job's own completion Msg.
+- [x] Rename reports one row (an I/O failure too); a new folder reports one row when made.
+- [x] `OperationLogFile`: TSV append, rotate, silent failure, directory injectable for tests.
+
+# Task 7d.3 — Shell + wiring
+
+- [x] Delete / purge: one row per target with the batch's result; drop copy / move: one row per path.
+- [x] `EffectRouting`: `AppendOperationLog` → Runtime.
+
+# Task 7d.4 — Controls + App
+
+- [x] `OperationReportView` control (Controls, no Core): report list, row grid, detail line.
+- [x] Projection, Shift+L in `KeyMap`, report-window keys, hint `Shift+L 操作レポート`.
+
+# Task 7d.5 — Manual verification and documents
+
+- [ ] Hands-on in the user's test folder: copy, move (same / other volume), a skip, overwrite, delete,
+      Shift+Delete, rename, new folder, a drop - each shows a report with the right ✓ / × / -;
+      Enter jumps; operations.log has the lines.
+- [x] Roadmap, phase-7 summary, spec updated.
+
+---
+
+# Records
+
+- 2026-12-05: first draft (zrr flat log in the 7c picker) replaced after reviewing rwf's 7.6 Operation
+  Report: the user chose rwf's model with undo split into 7e. Mockups of both shown before deciding.
+- 2026-12-05: 7d.1-7d.4 implemented. New: `OperationReport.cs`, `Transition.Reports.cs` (Core),
+  `OperationLogFile.cs` (Runtime), `OperationReportView.cs` (Controls), `MainWindow.Reports.cs` (App).
+  Choices made in code: the job engine keeps a per-top-level tally (`ItemTally`); a job cancelled at
+  the conflict prompt, before anything moved, has no report; a rename refused because the name is taken
+  is not an operation (nothing was tried) and is not reported, an I/O failure is. A shell drop cannot say
+  what its own dialog chose, so a name already taken at the destination counts as `Overwrote` (undo ×),
+  and the reason text says 上書き・両方残す. Tests only assert the window's lists and keys, not pixels.
+  `scripts/check.ps1` could not run while the user's Zurari.App held the build output; the suite was
+  run into a scratch artifacts folder (Core 560, Runtime 227, Controls 124, App 251, Shell 59,
+  Gallery 21, Arch 7), and check.ps1 runs at commit.

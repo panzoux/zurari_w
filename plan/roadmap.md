@@ -12,7 +12,7 @@ Ctrl+W 分割 / Tab・Shift+Tab・クリックでフォーカス / Shift+O 入�
 ペインごとのプレビューと並べ替え、分割状態の保存。詳細は [phase7a-screen-split.md](phase7a-screen-split.md)。
 実機での手動確認(6d-4・6c-5)は 2026-09-19 に完了。6c-12(PDF/Office サムネイル)は TBD。
 並べ替えは `S` → `N`/`E`/`S`/`M`(Shift で降順、キーを押すとモードは閉じる。`S` + 同じキーをもう一度で反転)、`S D` でフォルダ優先、隠しファイルは `Ctrl+Shift+.`(6e.8)—
-1220 テスト green。
+1249 テスト green。
 進捗の詳細は Phase 6 計画の Status 表と Records を見ること。
 **この行のテスト数は `scripts/status.ps1` が書く。手で直さない** — check.ps1 が古いままの通過を拒否する
 **コンセプト**: zurari(TUI版, 別名 zrr)の multi-column UX を Windows GUI へ。
@@ -39,7 +39,7 @@ Ctrl+W 分割 / Tab・Shift+Tab・クリックでフォーカス / Shift+O 入�
 | 4 | Windows シェル統合 | `[x]` | [phase4-shell-integration.md](phase4-shell-integration.md) | アイコン、ゴミ箱、IContextMenu、Explorer DnD、複数選択 |
 | 5 | 内製ジョブエンジン + プレビュー | `[x]` | [phase5-jobs-and-preview.md](phase5-jobs-and-preview.md) | JobEngine(進捗/キャンセル/競合確認)、Ctrl+C/X/V、プレビュー(メタ/HEX/動画) |
 | 6 | 基本操作の穴埋め + プレビュー刷新 | `[~]` | [phase6-basic-operations.md](phase6-basic-operations.md) | 6a `Location` 基盤 / 6b 生リスト+派生ビュー / 6c プレビューのキャンセル+サムネイルキャッシュ / 6d ドライブペイン(セクション・お気に入り・ピン・ゴミ箱) / 6e-bis カーソル移動の高速化。詳細は phase6 計画の Status 表 |
-| 7 | 二画面分割 + 検索・ジャンプ系 | `[~]` | [phase7-dual-pane-and-search.md](phase7-dual-pane-and-search.md)(要約。サブフェーズごとに別ファイル) | 7a 画面分割 / 7b インクリメンタル検索・Leap / 7c ジャンプ一覧(完了・手動確認済み 2026-12-05、[計画](phase7c-jump-lists.md)) / 7d 操作ログ。設計は [spec](../docs/superpowers/specs/2026-09-19-phase7-dual-pane-and-search-design.md) |
+| 7 | 二画面分割 + 検索・ジャンプ系 | `[~]` | [phase7-dual-pane-and-search.md](phase7-dual-pane-and-search.md)(要約。サブフェーズごとに別ファイル) | 7a 画面分割 / 7b インクリメンタル検索・Leap / 7c ジャンプ一覧(完了・手動確認済み 2026-12-05、[計画](phase7c-jump-lists.md)) / 7d 操作レポート(コード完了・実機確認待ち、[計画](phase7d-operation-log.md)) / 7e 取り消し・やり直し([計画](phase7e-undo-redo.md))。設計は [spec](../docs/superpowers/specs/2026-09-19-phase7-dual-pane-and-search-design.md) |
 | 8 | 仮想ロケーション基盤 | `[x]` | [phase8-virtual-locations.md](phase8-virtual-locations.md) | **Phase 6a として実施済み**(`2b74c1a`)。`Location` 型、`Entry.Target`、包含不変条件の削除 |
 | 9 | アーカイブ操作 | `[ ]` | [phase9-archives.md](phase9-archives.md) | — |
 

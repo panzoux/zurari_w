@@ -974,6 +974,35 @@ public sealed record AppState
     /// <summary>The address bar being typed (Ctrl+L), or <c>null</c>.</summary>
     public AddressState? Address { get; init; }
 
+    /// <summary>
+    /// The latest operations' reports (7d), newest first, at most <see cref="MaxReports"/>. Session
+    /// only; the lasting record is the operation log file the Runtime appends to.
+    /// </summary>
+    public ImmutableArray<OperationReport> Reports { get; init; } = [];
+
+    /// <summary>How many reports <see cref="Reports"/> keeps (rwf's default undo history).</summary>
+    public const int MaxReports = 10;
+
+    /// <summary>The <see cref="OperationReport.Id"/> the next report gets.</summary>
+    public int NextReportId { get; init; } = 1;
+
+    /// <summary>The open report window (Shift+L), or <c>null</c>.</summary>
+    public ReportViewState? ReportView { get; init; }
+
+    /// <summary>The report with <paramref name="id"/>, or <c>null</c> when it has been dropped.</summary>
+    public OperationReport? ReportById(int id)
+    {
+        foreach (var report in Reports)
+        {
+            if (report.Id == id)
+            {
+                return report;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Puts <paramref name="path"/> at the front of <see cref="History"/>.</summary>
     public AppState RecordVisit(string path)
     {
@@ -1242,6 +1271,59 @@ public sealed record AppState
         if (Picker is not null && Address is not null)
         {
             violations.Add("A picker and the address bar are open at once.");
+        }
+
+        CheckReports(violations);
+    }
+
+    /// <summary>Operation reports and the report window (7d).</summary>
+    private void CheckReports(List<string> violations)
+    {
+        if (Reports.Length > MaxReports)
+        {
+            violations.Add($"Reports holds {Reports.Length}, over the cap of {MaxReports}.");
+        }
+
+        for (var i = 0; i < Reports.Length; i++)
+        {
+            if (Reports[i].Records.IsDefaultOrEmpty)
+            {
+                violations.Add($"Report {Reports[i].Id} has no rows.");
+            }
+
+            if (Reports[i].Id >= NextReportId)
+            {
+                violations.Add($"Report {Reports[i].Id} is not below NextReportId {NextReportId}.");
+            }
+
+            if (i > 0 && Reports[i].Id >= Reports[i - 1].Id)
+            {
+                violations.Add("Reports are not newest first with unique ids.");
+            }
+        }
+
+        if (ReportView is not { } view)
+        {
+            return;
+        }
+
+        if (IndexOfPane(view.Pane) < 0)
+        {
+            violations.Add($"ReportView names {view.Pane}, which is not a live pane.");
+        }
+
+        if (ReportById(view.ReportId) is not { } shown)
+        {
+            violations.Add($"ReportView shows report {view.ReportId}, which is not kept.");
+        }
+        else if (view.Cursor < 0 || view.Cursor >= shown.Records.Length)
+        {
+            violations.Add($"ReportView.Cursor {view.Cursor} does not fit {shown.Records.Length} rows.");
+        }
+
+        if (Picker is not null || Address is not null)
+        {
+            violations.Add("The report window is open with a picker or the address bar.");
         }
     }
 

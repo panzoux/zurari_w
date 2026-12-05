@@ -67,6 +67,7 @@ public static class EffectRouting
             Effect.ExpandMigemo => EffectTarget.Runtime,
             Effect.SendToWindow => EffectTarget.Runtime,
             Effect.ResolveJump => EffectTarget.Runtime,
+            Effect.AppendOperationLog => EffectTarget.Runtime,
             _ => throw new NotSupportedException($"No executor is wired for {effect.GetType().Name}."),
         };
     }

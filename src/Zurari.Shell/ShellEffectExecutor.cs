@@ -310,10 +310,12 @@ public sealed class ShellEffectExecutor : IDisposable
 
             if (aborted)
             {
+                ReportDelete(effect, OperationOutcome.Failed, "中止されました");
                 post(new Msg.ShellOpFailed(effect.At, effect.ColumnLocation, "Delete operation was aborted."));
                 return;
             }
 
+            ReportDelete(effect, OperationOutcome.Ok, reason: null);
             post(new Msg.ShellOpCompleted(effect.At, effect.ColumnLocation, DistinctParents(effect.Targets)));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -321,6 +323,7 @@ public sealed class ShellEffectExecutor : IDisposable
             // Mirrors Zurari.Runtime.WorkerRuntime.ExecuteReadDirectory: a single effect's
             // interop failure (invalid path, COM error, cast failure...) must never take the
             // worker thread down, so it is reported as a Msg instead of propagating.
+            ReportDelete(effect, OperationOutcome.Failed, ex.Message);
             post(new Msg.ShellOpFailed(effect.At, effect.ColumnLocation, ex.Message));
         }
         finally
@@ -349,8 +352,49 @@ public sealed class ShellEffectExecutor : IDisposable
     /// get the shell's own progress dialog and overwrite prompts for large transfers. Tests pass
     /// <see cref="suppressUi"/> to opt out of any UI so they run headless.
     /// </summary>
+    /// <summary>A delete's report (7d): one row per target, all with the batch's outcome.</summary>
+    private void ReportDelete(Effect.DeleteToRecycleBin effect, OperationOutcome outcome, string? reason)
+    {
+        var rows = ImmutableArray.CreateBuilder<OperationRecord>(effect.Targets.Length);
+        foreach (var target in effect.Targets)
+        {
+            rows.Add(new OperationRecord(target, null, outcome, reason));
+        }
+
+        post(new Msg.OperationFinished(
+            effect.Permanent ? OperationKind.Purge : OperationKind.Delete, DateTime.Now, rows.MoveToImmutable()));
+    }
+
+    /// <summary>
+    /// A drop's report (7d): one row per path. A same-named item already there counts as overwritten
+    /// - the shell's dialog may have replaced it or kept both, and either way the undo is not safe.
+    /// </summary>
+    private void ReportDrop(Effect.ShellCopyOrMove effect, bool[] occupied, OperationOutcome outcome, string? reason)
+    {
+        var rows = ImmutableArray.CreateBuilder<OperationRecord>(effect.Paths.Length);
+        for (var i = 0; i < effect.Paths.Length; i++)
+        {
+            var source = effect.Paths[i].TrimEnd('\\', '/');
+            rows.Add(new OperationRecord(source, DropDestination(effect, source), outcome, reason, Overwrote: occupied[i]));
+        }
+
+        post(new Msg.OperationFinished(
+            effect.IsMove ? OperationKind.Move : OperationKind.Copy, DateTime.Now, rows.MoveToImmutable()));
+    }
+
+    private static string DropDestination(Effect.ShellCopyOrMove effect, string source) =>
+        System.IO.Path.Combine(effect.DestPath, System.IO.Path.GetFileName(source.TrimEnd('\\', '/')));
+
     private void ExecuteShellCopyOrMove(Effect.ShellCopyOrMove effect)
     {
+        // What was already where each item lands, looked at before the shell acts: its own dialog may
+        // then replace it, keep both, or skip - none of which can be undone safely (7d).
+        var occupied = new bool[effect.Paths.Length];
+        for (var i = 0; i < effect.Paths.Length; i++)
+        {
+            occupied[i] = System.IO.Path.Exists(DropDestination(effect, effect.Paths[i]));
+        }
+
         object? fileOperation = null;
         FileOperationInterop.IShellItem? destItem = null;
         var sourceItems = new List<FileOperationInterop.IShellItem>();
@@ -400,14 +444,17 @@ public sealed class ShellEffectExecutor : IDisposable
                 // aborted row-granular drop (DestPath = a subdirectory row, not the column) failed
                 // that check, was discarded, and left the column stuck in LoadState.Loading. The
                 // success and exception paths below always keyed on the column; this one did not.
+                ReportDrop(effect, occupied, OperationOutcome.Failed, "中止されました (一部は処理済みかもしれません)");
                 post(new Msg.ShellOpFailed(effect.At, effect.ColumnLocation, "Operation was aborted."));
                 return;
             }
 
+            ReportDrop(effect, occupied, OperationOutcome.Ok, reason: null);
             post(new Msg.ShellOpCompleted(effect.At, effect.ColumnLocation, AffectedDirs(effect)));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            ReportDrop(effect, occupied, OperationOutcome.Failed, ex.Message);
             post(new Msg.ShellOpFailed(effect.At, effect.ColumnLocation, ex.Message));
         }
         finally

@@ -219,7 +219,24 @@ public class TransitionProperties
                 Gen.OneOfConst(@"C:\", @"C:\a", @"C:\a\b", @"\\srv\share\x", "", "relative"),
                 Gen.OneOfConst<string?>(null, "a", "x.txt"))
             .Select(t => (Msg)new Msg.JumpResolved(t.Item1, t.Item2, t.Item3)),
-        GenPath.Select(p => (Msg)new Msg.JumpFailed(p, "not found")));
+        GenPath.Select(p => (Msg)new Msg.JumpFailed(p, "not found")),
+        Gen.Select(
+                Gen.OneOfConst(OperationKind.Copy, OperationKind.Move, OperationKind.Delete, OperationKind.Rename),
+                GenRecord.Array[0, 3])
+            .Select(t => (Msg)new Msg.OperationFinished(t.Item1, new DateTime(2026, 12, 5, 14, 32, 0), [.. t.Item2])),
+        Gen.Const<Msg>(new Msg.OpenReports()),
+        Gen.OneOfConst(1, -1, 0, 5).Select(d => (Msg)new Msg.ReportStep(d)),
+        Gen.OneOfConst(1, -1, 3).Select(d => (Msg)new Msg.ReportSwitch(d)),
+        Gen.Int[-1, 3].Select(i => (Msg)new Msg.ReportSelect(i)),
+        Gen.Const<Msg>(new Msg.ReportConfirm()),
+        Gen.Const<Msg>(new Msg.CloseReports()));
+
+    private static Gen<OperationRecord> GenRecord => Gen.Select(
+            Gen.OneOfConst<string?>(@"C:\a\x.txt", null),
+            Gen.OneOfConst<string?>(@"C:\b\x.txt", null),
+            Gen.OneOfConst(OperationOutcome.Ok, OperationOutcome.Skipped, OperationOutcome.Failed),
+            Gen.Bool)
+        .Select(t => new OperationRecord(t.Item1, t.Item2, t.Item3, Overwrote: t.Item4));
 
     private static readonly System.Text.RegularExpressions.Regex MigemoA = new("[ac]", NameQuery.PatternOptions);
 
@@ -412,9 +429,16 @@ public class TransitionProperties
     private static void AssertStatesEqual(AppState expected, AppState actual)
     {
         Assert.Equal(
-            expected with { Panes = default, Jobs = default, CursorMemory = default, CutPending = default, History = default, Picker = null },
-            actual with { Panes = default, Jobs = default, CursorMemory = default, CutPending = default, History = default, Picker = null });
+            expected with { Panes = default, Jobs = default, CursorMemory = default, CutPending = default, History = default, Picker = null, Reports = default },
+            actual with { Panes = default, Jobs = default, CursorMemory = default, CutPending = default, History = default, Picker = null, Reports = default });
         Assert.Equal(expected.History, actual.History);
+        Assert.Equal(expected.Reports.Length, actual.Reports.Length);
+        for (var r = 0; r < expected.Reports.Length; r++)
+        {
+            Assert.Equal(expected.Reports[r] with { Records = default }, actual.Reports[r] with { Records = default });
+            Assert.Equal(expected.Reports[r].Records, actual.Reports[r].Records);
+        }
+
         Assert.Equal(expected.Picker is null, actual.Picker is null);
         if (expected.Picker is { } ep && actual.Picker is { } ap)
         {

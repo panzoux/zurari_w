@@ -203,4 +203,10 @@ public abstract record Effect
     /// <see cref="Msg.JumpFailed"/> carrying <paramref name="Path"/> as given.
     /// </summary>
     public sealed record ResolveJump(PaneId Pane, string Path, string? BaseDirectory) : Effect;
+
+    /// <summary>
+    /// Append <paramref name="Report"/> to the operation log file (7d), one line per row. Best effort:
+    /// a log that cannot be written is given up on silently, and produces no Msg.
+    /// </summary>
+    public sealed record AppendOperationLog(OperationReport Report) : Effect;
 }
