@@ -29,11 +29,11 @@ in a row's commit cell (no backticks) and `status.ps1` fills in the hash after t
 
 | | Item | Status | Commit |
 |---|---|---|---|
-| 7c.0 | This plan | `[x]` | (this commit) |
-| 7c.1 | Core: history, picker, address bar, `JumpResolved` chain, destination picker | `[x]` | (this commit) |
-| 7c.2 | Runtime: `ResolveJump` (exists, real case, file → its folder) | `[x]` | (this commit) |
-| 7c.3 | Controls + App: `ListPicker` overlay, address bar in the mode bar, keys, hints | `[x]` | (this commit) |
-| 7c.4 | Manual verification; roadmap/summary/spec updated | `[~]` docs updated; hands-on check pending | (this commit) |
+| 7c.0 | This plan | `[x]` | `061ea2c` |
+| 7c.1 | Core: history, picker, address bar, `JumpResolved` chain, destination picker | `[x]` | `061ea2c` |
+| 7c.2 | Runtime: `ResolveJump` (exists, real case, file → its folder) | `[x]` | `061ea2c` |
+| 7c.3 | Controls + App: `ListPicker` overlay, address bar in the mode bar, keys, hints | `[x]` | `061ea2c` |
+| 7c.4 | Manual verification; roadmap/summary/spec updated | `[~]` docs updated; hands-on check pending | `061ea2c` |
 
 ---
 
