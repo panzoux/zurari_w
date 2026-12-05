@@ -33,7 +33,7 @@ in a row's commit cell (no backticks) and `status.ps1` fills in the hash after t
 | 7c.1 | Core: history, picker, address bar, `JumpResolved` chain, destination picker | `[x]` | `061ea2c` |
 | 7c.2 | Runtime: `ResolveJump` (exists, real case, file → its folder) | `[x]` | `061ea2c` |
 | 7c.3 | Controls + App: `ListPicker` overlay, address bar in the mode bar, keys, hints | `[x]` | `061ea2c` |
-| 7c.4 | Manual verification; roadmap/summary/spec updated | `[x]` hands-on OK 2026-12-05 (after fixes `9d99fd3`) | `769f565` |
+| 7c.4 | Manual verification; roadmap/summary/spec updated | `[x]` hands-on OK 2026-12-05 (after fixes `9d99fd3`) | `9c04a91` |
 
 ---
 
