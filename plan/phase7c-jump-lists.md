@@ -22,7 +22,7 @@ as `/` search, migemo included.
 
 # Status
 
-1215 tests, `scripts/check.ps1` green.
+1217 tests, `scripts/check.ps1` green.
 
 <sub>The test count is written by `scripts/status.ps1`; do not edit it by hand. Write `(this commit)`
 in a row's commit cell (no backticks) and `status.ps1` fills in the hash after the commit lands.</sub>
@@ -120,5 +120,10 @@ tests `tests/Zurari.Core.Tests/JumpListTests.cs`, `TransitionProperties.cs`.
   `c`/`m` without a split no longer says 分割していません; the old test now checks the empty-candidates
   notice. `scripts/check.ps1` green (Core 545, Runtime 218, Controls 122, App 245, Shell 57,
   Gallery 21, Arch 7).
+- 2026-12-05: headless E2E through the real Runtime (`JumpE2ETests`): Ctrl+L with a file path typed in
+  the wrong case lands on the file with the drive list and every ancestor above it, cursors on the way
+  down; a missing history entry is a notice and leaves the history. A GUI check driven by Claude was
+  abandoned (the window could not be brought to the front); the hands-on check stays with the user and
+  is to be done only inside the user's prepared test folder.
 - Not done (deliberately): rewriting history when a folder is renamed (zrr does it); a stale entry is
   removed when picked instead.
