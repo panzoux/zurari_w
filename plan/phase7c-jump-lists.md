@@ -33,7 +33,7 @@ in a row's commit cell (no backticks) and `status.ps1` fills in the hash after t
 | 7c.1 | Core: history, picker, address bar, `JumpResolved` chain, destination picker | `[x]` | `061ea2c` |
 | 7c.2 | Runtime: `ResolveJump` (exists, real case, file → its folder) | `[x]` | `061ea2c` |
 | 7c.3 | Controls + App: `ListPicker` overlay, address bar in the mode bar, keys, hints | `[x]` | `061ea2c` |
-| 7c.4 | Manual verification; roadmap/summary/spec updated | `[~]` docs updated; hands-on check pending | `061ea2c` |
+| 7c.4 | Manual verification; roadmap/summary/spec updated | `[x]` hands-on OK 2026-12-05 (after fixes `9d99fd3`) | `769f565` |
 
 ---
 
@@ -104,7 +104,7 @@ tests `tests/Zurari.Core.Tests/JumpListTests.cs`, `TransitionProperties.cs`.
 
 # Task 7c.4 — Manual verification and documents
 
-- [ ] Hands-on: `b` / `h` jump and the chain looks right (← walks up); migemo in the picker; Ctrl+L with
+- [x] Hands-on: `b` / `h` jump and the chain looks right (← walks up); migemo in the picker; Ctrl+L with
       a folder, a file, `%USERPROFILE%`, `~`, a bare `c:`, a relative path, a missing path (red notice line,
       gone on the next key); `c` / `m` without a split.
       Exe under test: the Debug build `src\Zurari.App\bin\Debug\net8.0-windows\Zurari.App.exe`
@@ -133,6 +133,7 @@ tests `tests/Zurari.Core.Tests/JumpListTests.cs`, `TransitionProperties.cs`.
   expands to %USERPROFILE%; a notice (e.g. 見つかりません) stayed after the next key and was easy to miss
   in black at the end of the status bar - now any key dismisses it (`Msg.DismissNotice`, sent by the
   window ahead of the key's own message) and it has its own red line between the path bar and the
-  status bar. Hands-on re-check of these pending.
+  status bar (`9d99fd3`).
+- 2026-12-05: hands-on re-check by the user: OK. 7c complete.
 - Not done (deliberately): rewriting history when a folder is renamed (zrr does it); a stale entry is
   removed when picked instead.
