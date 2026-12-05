@@ -938,6 +938,13 @@ public sealed partial class MainWindow : Window, IDisposable
             TraceKey("previewKey", e);
         }
 
+        // Any key ends the notice: it replied to what came before. Sent ahead of the key's own message
+        // so a key that raises a new notice still shows it; a lone modifier is not a key press yet.
+        if (loop.State.Notice is not null && !IsModifierOnly(EffectiveKey(e)))
+        {
+            Dispatch(new Msg.DismissNotice());
+        }
+
         // Tab is WPF's own focus navigation unless it is taken here, before the tunnelling event gets
         // to it. Claimed only when the map has a message for it (i.e. while split), so a single pane
         // keeps WPF's behaviour. FocusPane also closes sort mode, so this runs ahead of the sort check.
@@ -975,6 +982,9 @@ public sealed partial class MainWindow : Window, IDisposable
                 break;
         }
     }
+
+    private static bool IsModifierOnly(Key key) => key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift
+        or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin or Key.System;
 
     /// <summary>
     /// The key an event is really about. With an IME on - the normal state on a Japanese system - a
@@ -1308,6 +1318,8 @@ public sealed partial class MainWindow : Window, IDisposable
         PathBarText.Text = statusBar.Path;
         StatusHints.Text = statusBar.Hints;
         StatusSummary.Text = statusBar.Summary;
+        NoticeText.Text = state.Notice ?? string.Empty;
+        NoticeBar.Visibility = state.Notice is null ? Visibility.Collapsed : Visibility.Visible;
         RenderModeBar(state);
         RenderPicker(state);
 

@@ -488,6 +488,13 @@ public abstract record Msg
     public sealed record NoticeRaised(string Message) : Msg;
 
     /// <summary>
+    /// A key was pressed while a notice was showing: the notice was a reply to what came before, so
+    /// it goes. The window sends it ahead of the key's own message, so a key that raises a new notice
+    /// still shows it.
+    /// </summary>
+    public sealed record DismissNotice : Msg;
+
+    /// <summary>
     /// Opens a <c>/</c> search on the focused column. Ignored while renaming or while a search or
     /// Leap is already open. Closes sort mode.
     /// </summary>

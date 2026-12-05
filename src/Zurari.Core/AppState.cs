@@ -905,8 +905,9 @@ public sealed record AppState
     /// other visible outcome. <c>null</c> when there is nothing to say.
     /// </summary>
     /// <remarks>
-    /// Cleared as soon as the user moves on (see <c>Transition.ReconcilePreview</c>), so it reads as
-    /// a reply to what was just done rather than a message that lingers. Eject is what this is for:
+    /// Cleared as soon as the user moves on - the cursor moves (see <c>Transition.ReconcilePreview</c>)
+    /// or any key is pressed (<see cref="Msg.DismissNotice"/>) - so it reads as a reply to what was
+    /// just done rather than a message that lingers. Eject is what this is for:
     /// a drive that will not eject otherwise does nothing at all, which is indistinguishable from a
     /// key that is not wired up.
     /// </remarks>

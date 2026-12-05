@@ -78,6 +78,20 @@ public class MountImageTests
     }
 
     [Fact]
+    public void A_notice_goes_away_on_the_next_key_even_when_the_cursor_stays()
+    {
+        var column = new Column(new Location.RealDirectory(@"C:\"), [new Entry("a.txt", EntryKind.File)], Cursor: 0, Load: LoadState.Loaded);
+        var (withNotice, _) = Transition.Apply(With(column), new Msg.NoticeRaised("見つかりません"));
+
+        var (dismissed, effects) = Transition.Apply(withNotice, new Msg.DismissNotice());
+
+        Assert.Null(dismissed.Notice);
+        Assert.Empty(effects);
+        var quiet = With(column);
+        Assert.Same(quiet, Transition.Apply(quiet, new Msg.DismissNotice()).State);
+    }
+
+    [Fact]
     public void A_mounted_image_re_reads_the_drive_pane_and_waits_to_reveal_the_new_drive()
     {
         var state = With(DrivePane(0, Fixed));

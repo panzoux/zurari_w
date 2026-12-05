@@ -161,6 +161,7 @@ public class TransitionProperties
             .Select(t => (Msg)new Msg.CollapsedGroupsRestored(t.Item1, [.. t.Item2])),
         Gen.OneOfConst(@"E:\", @"Z:\").Select(d => (Msg)new Msg.ImageMounted(d)),
         Gen.OneOfConst("ok", "failed").Select(m => (Msg)new Msg.NoticeRaised(m)),
+        Gen.Const<Msg>(new Msg.DismissNotice()),
         Gen.OneOfConst(SortMode.Name, SortMode.Extension, SortMode.Size, SortMode.Modified)
             .Select(m => (Msg)new Msg.SetSortMode(m)),
         Gen.Const<Msg>(new Msg.ToggleDirectoriesFirst()),

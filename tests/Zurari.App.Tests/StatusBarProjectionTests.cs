@@ -150,11 +150,11 @@ public class StatusBarProjectionTests
     }
 
     [Fact]
-    public void The_summary_keeps_the_count_marks_and_notice()
+    public void The_summary_keeps_the_count_and_marks_but_not_the_notice()
     {
         var column = Folder(new Entry("a.txt", EntryKind.File, IsMarked: true), new Entry("b.txt", EntryKind.File));
         var state = StateWith(column) with { Notice = "取り出せません" };
 
-        Assert.Equal("2 件 | マーク: 1 | 取り出せません", StateProjection.ProjectStatusBar(state).Summary);
+        Assert.Equal("2 件 | マーク: 1", StateProjection.ProjectStatusBar(state).Summary);
     }
 }

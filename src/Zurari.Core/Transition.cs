@@ -210,6 +210,7 @@ public static partial class Transition
             Msg.PlacesChanged => ReloadDrivePanes(state),
             Msg.ImageMounted m => ReloadDrivePanes(state with { RevealTarget = new Reveal(m.DriveRoot, null, Location.Drives.Instance) }),
             Msg.NoticeRaised m => (state with { Notice = m.Message }, NoEffects),
+            Msg.DismissNotice => (state.Notice is null ? state : state with { Notice = null }, NoEffects),
             Msg.OpenPicker m => OpenPicker(state, m.Kind),
             Msg.PickerTextChanged m => PickerTextChanged(state, m.Text),
             Msg.PickerStep m => (PickerStep(state, m.Delta), NoEffects),

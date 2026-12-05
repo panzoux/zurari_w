@@ -677,7 +677,7 @@ public static class StateProjection
     /// </summary>
     /// <param name="Path">Shown in the path bar, above the status bar.</param>
     /// <param name="Hints">Keys worth knowing right now. Empty when there are none worth showing.</param>
-    /// <param name="Summary">Entry count, marks and any notice.</param>
+    /// <param name="Summary">Entry count and marks.</param>
     public sealed record StatusBarVm(string Path, string Hints, string Summary);
 
     /// <summary>Which mode the bar in the path bar's place is showing.</summary>
@@ -928,13 +928,8 @@ public static class StateProjection
             summary += $" | マーク: {marked}";
         }
 
-        // The reply to something the user just asked for, when it has no other visible outcome - an
-        // eject the drive refused. Transition clears it as soon as the cursor moves on.
-        if (state.Notice is { } notice)
-        {
-            summary += " | " + notice;
-        }
-
+        // The notice is not here: it has its own line above the status bar, in red (see
+        // MainWindow.RenderNotice), where it is seen without hunting for it.
         return summary;
     }
 }

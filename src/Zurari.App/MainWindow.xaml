@@ -31,6 +31,14 @@
                 <TextBlock x:Name="StatusSummary" Text="(no state yet)" />
             </StatusBarItem>
         </StatusBar>
+        <!-- The notice line (AppState.Notice): the reply to something just asked for - a path not
+             found, a drive that will not eject. Red, on its own line between the path bar and the status
+             bar, so it is seen where the eye already is; collapsed when there is nothing to say. -->
+        <Border x:Name="NoticeBar" DockPanel.Dock="Bottom" Visibility="Collapsed" Background="#FFFDECEC"
+                BorderBrush="#FFB0B0B0" BorderThickness="0,1,0,0" Padding="6,2">
+            <TextBlock x:Name="NoticeText" Foreground="#FFC00000" FontWeight="SemiBold"
+                       TextTrimming="CharacterEllipsis" />
+        </Border>
         <!-- Path bar: the full path of what the cursor is on. While a / search or a Leap is open the
              mode bar takes its place (7b): a prefix (/ or LEAP and the trail), a real text box - so IME
              and Backspace work as anywhere else - and the match count. MainWindow.Modes.cs drives it. -->

@@ -22,10 +22,17 @@ public static class JumpResolver
         string full;
         try
         {
-            var text = Environment.ExpandEnvironmentVariables(effect.Path.Trim().Trim('"').Trim());
+            var text = ExpandHome(Environment.ExpandEnvironmentVariables(effect.Path.Trim().Trim('"').Trim()));
             if (text.Length == 0)
             {
                 return notFound;
+            }
+
+            // "c:" or "c:foo" is relative to the process's own current folder on that drive, which
+            // means nothing here: read it as the drive's root, the way the user means it.
+            if (text.Length >= 2 && text[1] == ':' && char.IsAsciiLetter(text[0]) && !Path.IsPathFullyQualified(text))
+            {
+                text = text[..2] + Path.DirectorySeparatorChar + text[2..];
             }
 
             if (!Path.IsPathFullyQualified(text))
@@ -64,6 +71,19 @@ public static class JumpResolver
         }
 
         return notFound;
+    }
+
+    /// <summary><c>~</c> alone or leading a path (<c>~\Documents</c>) is the user's profile folder.</summary>
+    private static string ExpandHome(string text)
+    {
+        if (text.Length == 0 || text[0] != '~'
+            || (text.Length > 1 && text[1] != Path.DirectorySeparatorChar && text[1] != Path.AltDirectorySeparatorChar))
+        {
+            return text;
+        }
+
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return home.Length == 0 ? text : home + text[1..];
     }
 
     /// <summary>

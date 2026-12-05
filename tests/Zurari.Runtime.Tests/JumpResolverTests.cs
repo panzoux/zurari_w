@@ -71,6 +71,29 @@ public sealed class JumpResolverTests : IDisposable
         Assert.Equal(drive.ToUpperInvariant(), resolved.Directory);
     }
 
+    [Fact]
+    public void A_bare_drive_is_its_root_not_the_process_folder_on_it()
+    {
+        var drive = Path.GetPathRoot(root)!;
+
+        var bare = Assert.IsType<Msg.JumpResolved>(Resolve(drive[..2].ToLowerInvariant(), Path.Combine(root, "Alpha")));
+        Assert.Equal(drive.ToUpperInvariant(), bare.Directory);
+
+        // "c:Users\..." - drive-relative - is read from the root too.
+        var driveRelative = Assert.IsType<Msg.JumpResolved>(Resolve(drive[..2] + root[drive.Length..]));
+        Assert.Equal(root, driveRelative.Directory);
+    }
+
+    [Fact]
+    public void A_tilde_is_the_user_profile()
+    {
+        var home = JumpResolver.RealCase(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
+        Assert.Equal(home, Assert.IsType<Msg.JumpResolved>(Resolve("~")).Directory);
+        Assert.Equal(home, Assert.IsType<Msg.JumpResolved>(Resolve(@"~\")).Directory);
+        Assert.IsType<Msg.JumpFailed>(Resolve("~no-such-user-folder"));
+    }
+
     [Theory]
     [InlineData("missing")]
     [InlineData("relative-without-base")]

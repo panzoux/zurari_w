@@ -22,7 +22,7 @@ as `/` search, migemo included.
 
 # Status
 
-1217 tests, `scripts/check.ps1` green.
+1220 tests, `scripts/check.ps1` green.
 
 <sub>The test count is written by `scripts/status.ps1`; do not edit it by hand. Write `(this commit)`
 in a row's commit cell (no backticks) and `status.ps1` fills in the hash after the commit lands.</sub>
@@ -105,7 +105,10 @@ tests `tests/Zurari.Core.Tests/JumpListTests.cs`, `TransitionProperties.cs`.
 # Task 7c.4 — Manual verification and documents
 
 - [ ] Hands-on: `b` / `h` jump and the chain looks right (← walks up); migemo in the picker; Ctrl+L with
-      a folder, a file, `%USERPROFILE%`, a relative path, a missing path; `c` / `m` without a split.
+      a folder, a file, `%USERPROFILE%`, `~`, a bare `c:`, a relative path, a missing path (red notice line,
+      gone on the next key); `c` / `m` without a split.
+      Exe under test: the Debug build `src\Zurari.App\bin\Debug\net8.0-windows\Zurari.App.exe`
+      (rebuilt by every `scripts/check.ps1`). Work only inside the user's prepared test folder.
 - [x] Roadmap, phase-7 summary, spec updated.
 
 ---
@@ -125,5 +128,11 @@ tests `tests/Zurari.Core.Tests/JumpListTests.cs`, `TransitionProperties.cs`.
   down; a missing history entry is a notice and leaves the history. A GUI check driven by Claude was
   abandoned (the window could not be brought to the front); the hands-on check stays with the user and
   is to be done only inside the user's prepared test folder.
+- 2026-12-05: first hands-on round by the user found three things, fixed: Ctrl+L `c:` went to the
+  process's current folder on C: (now a bare or drive-relative `c:` is the drive root); `~` now
+  expands to %USERPROFILE%; a notice (e.g. 見つかりません) stayed after the next key and was easy to miss
+  in black at the end of the status bar - now any key dismisses it (`Msg.DismissNotice`, sent by the
+  window ahead of the key's own message) and it has its own red line between the path bar and the
+  status bar. Hands-on re-check of these pending.
 - Not done (deliberately): rewriting history when a folder is renamed (zrr does it); a stale entry is
   removed when picked instead.
