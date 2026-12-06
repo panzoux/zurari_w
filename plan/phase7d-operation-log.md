@@ -185,3 +185,8 @@ and `scripts/check.ps1` green; new Msgs go into `GenMsg`; no LINQ.
   format (`3.0 KB`). Still open: delete's progress line (shell-driven), left for 7d.9.
 - 2026-12-07: hands-on: the log grew upwards (newest first). Now it reads like a log: oldest at the
   top, newest at the bottom, the running jobs under it, and the panel follows the bottom.
+- 2026-12-07: hands-on: a two-file copy said only "2 件 … 完了" - no word on what was copied or how.
+  The log now has a line per item of a copy, move or delete (コピー x / 上書き y / 改名 w → w (2) /
+  スキップ v — reason / 失敗 z — reason / a folder's skips inside), then the summary with the counts
+  (改名 counted too). Items are the selected top-level items; same-name files inside a copied folder
+  show as the folder's "中の n 件はスキップ" / 上書き, not one by one.

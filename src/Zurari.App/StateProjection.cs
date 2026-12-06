@@ -1117,9 +1117,9 @@ public static class StateProjection
     public sealed record TaskLogLine(string Text, TaskLogTone Tone);
 
     /// <summary>
-    /// The task panel's log (7d, after rwf's task panel): one line per kept report, oldest first so
-    /// the newest is at the bottom, as a log grows,
-    /// each followed by a line per item that failed.
+    /// The task panel's log (7d, after rwf's task panel): for each kept report, oldest first so the
+    /// newest is at the bottom as a log grows, a line per item of a copy, move or delete saying what
+    /// became of it (コピー / 上書き / 改名 a → b / スキップ / 失敗), then the report's summary with the counts.
     /// </summary>
     public static IReadOnlyList<TaskLogLine> ProjectTaskLog(AppState state)
     {
@@ -1128,14 +1128,21 @@ public static class StateProjection
         for (var r = state.Reports.Length - 1; r >= 0; r--)
         {
             var report = state.Reports[r];
-            int ok = 0, skipped = 0, failed = 0, overwrote = 0;
+            int ok = 0, skipped = 0, failed = 0, overwrote = 0, renamed = 0;
+            var time = report.FinishedAt.ToString("HH:mm", CultureInfo.InvariantCulture);
+            var kind = KindName(report.Kind);
+
+            // Copy, move and delete name every item and what became of it; the summary comes last.
+            var itemised = report.Kind is OperationKind.Copy or OperationKind.Move or OperationKind.Delete or OperationKind.Purge;
             foreach (var record in report.Records)
             {
+                var (verb, tone, detail) = TaskLogItem(report.Kind, kind, record);
                 switch (record.Outcome)
                 {
                     case OperationOutcome.Ok:
                         ok++;
                         overwrote += record.Overwrote ? 1 : 0;
+                        renamed += verb == "改名" ? 1 : 0;
                         skipped += record.SkippedInside;
                         break;
                     case OperationOutcome.Skipped:
@@ -1145,12 +1152,22 @@ public static class StateProjection
                         failed++;
                         break;
                 }
+
+                if (itemised)
+                {
+                    lines.Add(new TaskLogLine($"{time}   {verb} {detail}", tone));
+                }
             }
 
-            var extras = new List<string>(3);
+            var extras = new List<string>(4);
             if (overwrote > 0)
             {
                 extras.Add($"上書き {overwrote}");
+            }
+
+            if (renamed > 0)
+            {
+                extras.Add($"改名 {renamed}");
             }
 
             if (skipped > 0)
@@ -1163,24 +1180,41 @@ public static class StateProjection
                 extras.Add($"失敗 {failed}");
             }
 
-            var time = report.FinishedAt.ToString("HH:mm", CultureInfo.InvariantCulture);
-            var kind = KindName(report.Kind);
             var status = ok == 0 && failed > 0 ? "失敗" : "完了";
-            var detail = extras.Count > 0 ? $" ({string.Join(", ", extras)})" : string.Empty;
-            var tone = failed > 0 ? TaskLogTone.Failed : skipped > 0 ? TaskLogTone.Partial : TaskLogTone.Done;
-            lines.Add(new TaskLogLine($"{time} {kind}{TaskLogWhat(report)}  {status}{detail}", tone));
-
-            foreach (var record in report.Records)
-            {
-                if (record.Outcome == OperationOutcome.Failed)
-                {
-                    var name = LastPathSegment(record.Source ?? record.Destination ?? string.Empty);
-                    lines.Add(new TaskLogLine($"{time} {kind} 失敗: {name} — {record.Reason}", TaskLogTone.Failed));
-                }
-            }
+            var summary = extras.Count > 0 ? $" ({string.Join(", ", extras)})" : string.Empty;
+            var summaryTone = failed > 0 ? TaskLogTone.Failed : skipped > 0 ? TaskLogTone.Partial : TaskLogTone.Done;
+            lines.Add(new TaskLogLine($"{time} {kind}{TaskLogWhat(report)}  {status}{summary}", summaryTone));
         }
 
         return lines;
+    }
+
+    /// <summary>
+    /// One item's log line: what was done (<c>コピー</c> / <c>上書き</c> / <c>改名</c> / <c>スキップ</c> /
+    /// <c>失敗</c> …), its colour, and the name - with the new name for 改名, the reason for a skip or a
+    /// failure, and how many were skipped inside a folder.
+    /// </summary>
+    private static (string Verb, TaskLogTone Tone, string Detail) TaskLogItem(OperationKind kind, string kindName, OperationRecord record)
+    {
+        var name = LastPathSegment(record.Source ?? record.Destination ?? string.Empty);
+        switch (record.Outcome)
+        {
+            case OperationOutcome.Skipped:
+                return ("スキップ", TaskLogTone.Partial, record.Reason is { } why ? $"{name} — {why}" : name);
+            case OperationOutcome.Failed:
+                return ("失敗", TaskLogTone.Failed, record.Reason is { } reason ? $"{name} — {reason}" : name);
+        }
+
+        var inside = record.SkippedInside > 0 ? $" (中の {record.SkippedInside} 件はスキップ)" : string.Empty;
+        var tone = record.SkippedInside > 0 ? TaskLogTone.Partial : TaskLogTone.Done;
+        var newName = record.Destination is { } to ? LastPathSegment(to) : name;
+        if (kind is OperationKind.Copy or OperationKind.Move && !string.Equals(newName, name, StringComparison.OrdinalIgnoreCase))
+        {
+            return ("改名", tone, $"{name} → {newName}{inside}");
+        }
+
+        var verb = record.Overwrote ? "上書き" : kind == OperationKind.Delete ? "ごみ箱へ" : kindName;
+        return (verb, tone, name + inside);
     }
 
     private static string TaskLogWhat(OperationReport report)

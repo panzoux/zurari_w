@@ -111,29 +111,50 @@ public class ConflictDialogProjectionTests
     }
 
     [Fact]
-    public void The_task_log_has_a_line_per_report_newest_last_and_a_line_per_failure()
+    public void The_task_log_names_every_item_and_what_became_of_it_then_the_counts_newest_last()
     {
         var state = AppState.Initial;
         state = Transition.Apply(state, new Msg.OperationFinished(
             OperationKind.Copy,
             new DateTime(2026, 12, 7, 14, 30, 0),
-            [new OperationRecord(@"D:\test\a\x.txt", @"D:\test\b\x.txt", OperationOutcome.Ok)])).State;
+            [
+                new OperationRecord(@"D:\test\a\x.txt", @"D:\test\b\x.txt", OperationOutcome.Ok),
+                new OperationRecord(@"D:\test\a\w.txt", @"D:\test\b\w (2).txt", OperationOutcome.Ok),
+            ])).State;
         state = Transition.Apply(state, new Msg.OperationFinished(
             OperationKind.Move,
             new DateTime(2026, 12, 7, 14, 32, 0),
             [
                 new OperationRecord(@"D:\test\a\y.txt", @"D:\test\b\y.txt", OperationOutcome.Ok, Overwrote: true),
+                new OperationRecord(@"D:\test\a\v.txt", @"D:\test\b\v.txt", OperationOutcome.Skipped, "同名の項目があったため飛ばしました"),
+                new OperationRecord(@"D:\test\a\dir", @"D:\test\b\dir", OperationOutcome.Ok, SkippedInside: 2),
                 new OperationRecord(@"D:\test\a\z.txt", null, OperationOutcome.Failed, "アクセスが拒否されました"),
             ])).State;
 
         var log = StateProjection.ProjectTaskLog(state);
 
-        // A log grows downwards: the newest at the bottom.
-        Assert.Equal(3, log.Count);
-        Assert.Equal(@"14:30 コピー 1 件 → D:\test\b  完了", log[0].Text);
-        Assert.Equal(StateProjection.TaskLogTone.Done, log[0].Tone);
-        Assert.Equal(@"14:32 移動 2 件 → D:\test\b  完了 (上書き 1, 失敗 1)", log[1].Text);
-        Assert.Equal(StateProjection.TaskLogTone.Failed, log[1].Tone);
-        Assert.Equal("14:32 移動 失敗: z.txt — アクセスが拒否されました", log[2].Text);
+        // A log grows downwards: the oldest report first, each item, then its summary.
+        string[] expected =
+        [
+            "14:30   コピー x.txt",
+            "14:30   改名 w.txt → w (2).txt",
+            @"14:30 コピー 2 件 → D:\test\b  完了 (改名 1)",
+            "14:32   上書き y.txt",
+            "14:32   スキップ v.txt — 同名の項目があったため飛ばしました",
+            "14:32   移動 dir (中の 2 件はスキップ)",
+            "14:32   失敗 z.txt — アクセスが拒否されました",
+            @"14:32 移動 4 件 → D:\test\b  完了 (上書き 1, スキップ 3, 失敗 1)",
+        ];
+        var texts = new string[log.Count];
+        for (var i = 0; i < log.Count; i++)
+        {
+            texts[i] = log[i].Text;
+        }
+
+        Assert.Equal(expected, texts);
+        Assert.Equal(StateProjection.TaskLogTone.Done, log[2].Tone);
+        Assert.Equal(StateProjection.TaskLogTone.Partial, log[4].Tone);
+        Assert.Equal(StateProjection.TaskLogTone.Failed, log[6].Tone);
+        Assert.Equal(StateProjection.TaskLogTone.Failed, log[7].Tone);
     }
 }
