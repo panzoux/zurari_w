@@ -68,7 +68,7 @@ ShellEffectExecutor (delete,  │      AppState.Reports (newest first, 10) ─�
 | 7d.2 | Runtime: job engine / rename / mkdir report; operations.log | `[x]` | `85782bb` |
 | 7d.3 | Shell: delete, purge and drop report; App wiring | `[x]` | `85782bb` |
 | 7d.4 | Controls + App: report window, Shift+L, hints | `[x]` | `85782bb` |
-| 7d.5 | Manual verification (in the user's test folder); roadmap/summary/spec | `[~]` first round fixed (this commit); re-check pending | |
+| 7d.5 | Manual verification (in the user's test folder); roadmap/summary/spec | `[~]` first round fixed `824e4d8`; re-check pending | |
 
 ---
 
