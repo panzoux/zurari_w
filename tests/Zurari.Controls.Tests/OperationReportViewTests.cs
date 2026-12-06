@@ -22,13 +22,15 @@ public class OperationReportViewTests
         view.ReportClicked += (_, _) => clicks++;
         view.RowClicked += (_, _) => clicks++;
 
-        view.Show("移動 レポート", "2 件", Reports, 0, Rows, 1, "失敗: 使用中");
+        view.Show("移動 レポート", "2 件", Reports, 0, Rows, 1, "失敗: 使用中", rowsFocused: true, "←→ 列を移る");
         TestWindow.DoEvents();
 
         Assert.Equal(2, view.RowCount);
         Assert.Equal(1, view.SelectedRow);
         Assert.Equal(0, view.SelectedReport);
         Assert.Equal("失敗: 使用中", view.DetailText);
+        Assert.Equal("←→ 列を移る", view.HelpText);
+        Assert.True(view.RowsFocused);
         Assert.Equal(0, clicks);
         Assert.True(view.Focusable);
     }
@@ -38,12 +40,13 @@ public class OperationReportViewTests
     {
         var view = new OperationReportView();
         using var host = new TestWindow(view);
-        view.Show("移動 レポート", string.Empty, Reports, 0, Rows, 0, string.Empty);
+        view.Show("移動 レポート", string.Empty, Reports, 0, Rows, 0, string.Empty, rowsFocused: true, string.Empty);
 
-        view.Show("移動 レポート", string.Empty, Reports, 0, Rows, 1, string.Empty);
+        view.Show("移動 レポート", string.Empty, Reports, 0, Rows, 1, string.Empty, rowsFocused: false, string.Empty);
         Assert.Equal(1, view.SelectedRow);
+        Assert.False(view.RowsFocused);
 
-        view.Show("削除 レポート", string.Empty, Reports, 1, [Rows[0]], 0, string.Empty);
+        view.Show("削除 レポート", string.Empty, Reports, 1, [Rows[0]], 0, string.Empty, rowsFocused: true, string.Empty);
         Assert.Equal(1, view.RowCount);
         Assert.Equal(1, view.SelectedReport);
     }

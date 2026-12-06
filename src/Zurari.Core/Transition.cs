@@ -228,6 +228,12 @@ public static partial class Transition
             Msg.ReportSwitch m => (ReportSwitch(state, m.Delta), NoEffects),
             Msg.ReportSelect m => (ReportSelect(state, m.Index), NoEffects),
             Msg.ReportConfirm => ReportConfirm(state),
+            Msg.ReportMove m => (state.ReportView is { OnReports: true }
+                ? ReportSwitch(state, m.Delta)
+                : ReportStep(state, m.Delta), NoEffects),
+            Msg.ReportFocus m => (state.ReportView is { } focusing && focusing.OnReports != m.Reports
+                ? state with { ReportView = focusing with { OnReports = m.Reports } }
+                : state, NoEffects),
             Msg.CloseReports => (state.ReportView is null ? state : state with { ReportView = null }, NoEffects),
             Msg.RenameRequested m => (BeginRename(state, m.At), NoEffects),
             Msg.RenameCancelled => (state with { Rename = null }, NoEffects),

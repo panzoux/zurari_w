@@ -229,6 +229,8 @@ public class TransitionProperties
         Gen.OneOfConst(1, -1, 3).Select(d => (Msg)new Msg.ReportSwitch(d)),
         Gen.Int[-1, 3].Select(i => (Msg)new Msg.ReportSelect(i)),
         Gen.Const<Msg>(new Msg.ReportConfirm()),
+        Gen.OneOfConst(1, -1, 10).Select(d => (Msg)new Msg.ReportMove(d)),
+        Gen.Bool.Select(b => (Msg)new Msg.ReportFocus(b)),
         Gen.Const<Msg>(new Msg.CloseReports()));
 
     private static Gen<OperationRecord> GenRecord => Gen.Select(

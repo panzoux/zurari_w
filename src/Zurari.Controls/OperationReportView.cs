@@ -65,6 +65,7 @@ public sealed class OperationReportView : Border
     private static readonly Brush Red = Frozen(Color.FromRgb(0xC0, 0x00, 0x00));
     private static readonly Brush Green = Frozen(Color.FromRgb(0x1E, 0x8C, 0x3A));
     private static readonly Brush Amber = Frozen(Color.FromRgb(0xB0, 0x6A, 0x00));
+    private static readonly Brush Accent = Frozen(Color.FromRgb(0x00, 0x78, 0xD7));
 
     private static readonly GridLength[] Columns =
         [new(1, GridUnitType.Star), new(1, GridUnitType.Star), new(56), new(36)];
@@ -76,9 +77,20 @@ public sealed class OperationReportView : Border
     private readonly ListBox reportList = new()
     {
         Focusable = false,
-        BorderThickness = new Thickness(0, 0, 1, 0),
-        BorderBrush = Frozen(Color.FromRgb(0xD0, 0xD0, 0xD0)),
+        BorderThickness = new Thickness(0),
         Width = 150,
+    };
+
+    // The column with the keys is framed in the accent colour, like the main window's focused column.
+    private readonly Border reportFrame = new() { BorderThickness = new Thickness(2), Padding = new Thickness(1) };
+
+    private readonly Border rowFrame = new() { BorderThickness = new Thickness(2), Padding = new Thickness(1) };
+
+    private readonly TextBlock help = new()
+    {
+        Foreground = Grey,
+        Margin = new Thickness(0, 6, 0, 0),
+
     };
 
     private readonly ListBox rowList = new()
@@ -156,17 +168,22 @@ public sealed class OperationReportView : Border
         DockPanel.SetDock(detail, Dock.Bottom);
         right.Children.Add(heading);
         right.Children.Add(detail);
-        right.Children.Add(rowList);
+        rowFrame.Child = rowList;
+        right.Children.Add(rowFrame);
 
         var body = new DockPanel { Height = 320 };
-        DockPanel.SetDock(reportList, Dock.Left);
-        body.Children.Add(reportList);
+        reportFrame.Child = reportList;
+        DockPanel.SetDock(reportFrame, Dock.Left);
+        body.Children.Add(reportFrame);
         body.Children.Add(right);
 
         var panel = new DockPanel();
         DockPanel.SetDock(header, Dock.Top);
+        DockPanel.SetDock(help, Dock.Bottom);
         panel.Children.Add(header);
+        panel.Children.Add(help);
         panel.Children.Add(body);
+        ShowFocus(rowsFocused: true);
         Child = panel;
     }
 
@@ -191,6 +208,12 @@ public sealed class OperationReportView : Border
     /// <summary>The detail line, for tests.</summary>
     public string DetailText => detail.Text;
 
+    /// <summary>The key line at the bottom, for tests.</summary>
+    public string HelpText => help.Text;
+
+    /// <summary>Whether the rows (not the list of reports) are framed as having the keys, for tests.</summary>
+    public bool RowsFocused => ReferenceEquals(rowFrame.BorderBrush, Accent);
+
     /// <summary>
     /// Draws the window. Lists are rebuilt only when they are a different list than last time, so
     /// moving the highlight is cheap.
@@ -202,7 +225,9 @@ public sealed class OperationReportView : Border
         int selectedReport,
         IReadOnlyList<ReportRowItem> rows,
         int selectedRow,
-        string detailText)
+        string detailText,
+        bool rowsFocused,
+        string helpText)
     {
         ArgumentNullException.ThrowIfNull(reports);
         ArgumentNullException.ThrowIfNull(rows);
@@ -212,6 +237,8 @@ public sealed class OperationReportView : Border
             title.Text = heading;
             summary.Text = counts;
             detail.Text = detailText;
+            help.Text = helpText;
+            ShowFocus(rowsFocused);
 
             if (!ReferenceEquals(reports, shownReports))
             {
@@ -244,6 +271,12 @@ public sealed class OperationReportView : Border
         {
             syncing = false;
         }
+    }
+
+    private void ShowFocus(bool rowsFocused)
+    {
+        rowFrame.BorderBrush = rowsFocused ? Accent : Brushes.Transparent;
+        reportFrame.BorderBrush = rowsFocused ? Brushes.Transparent : Accent;
     }
 
     private static SolidColorBrush Frozen(Color color)

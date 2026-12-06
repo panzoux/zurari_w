@@ -80,21 +80,29 @@
                                            TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Content="上書き" FontSize="11" Padding="4,0"
+                                <Button FontSize="11" Padding="4,0" ToolTip="Alt+O"
                                         Visibility="{Binding IsWaitingConflict, Converter={StaticResource BoolToVisibility}}"
-                                        Click="OnJobOverwriteClicked" />
-                                <Button Content="スキップ" FontSize="11" Padding="4,0" Margin="4,0,0,0"
+                                        Click="OnJobOverwriteClicked">
+                                    <TextBlock>上書き(<Underline>O</Underline>)</TextBlock>
+                                </Button>
+                                <Button FontSize="11" Padding="4,0" Margin="4,0,0,0" ToolTip="Alt+S"
                                         Visibility="{Binding IsWaitingConflict, Converter={StaticResource BoolToVisibility}}"
-                                        Click="OnJobSkipConflictClicked" />
-                                <Button Content="中止" FontSize="11" Padding="4,0" Margin="4,0,0,0"
+                                        Click="OnJobSkipConflictClicked">
+                                    <TextBlock>スキップ(<Underline>S</Underline>)</TextBlock>
+                                </Button>
+                                <Button FontSize="11" Padding="4,0" Margin="4,0,0,0" ToolTip="Alt+C"
                                         Visibility="{Binding IsWaitingConflict, Converter={StaticResource BoolToVisibility}}"
-                                        Click="OnJobCancelConflictClicked" />
+                                        Click="OnJobCancelConflictClicked">
+                                    <TextBlock>中止(<Underline>C</Underline>)</TextBlock>
+                                </Button>
                                 <Button Content="キャンセル" FontSize="11" Padding="4,0"
                                         Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}"
                                         Click="OnJobCancelClicked" />
-                                <Button Content="×" FontSize="11" Padding="4,0" Margin="4,0,0,0"
+                                <Button FontSize="11" Padding="4,0" Margin="4,0,0,0" ToolTip="Alt+X"
                                         Visibility="{Binding IsFinished, Converter={StaticResource BoolToVisibility}}"
-                                        Click="OnJobDismissClicked" />
+                                        Click="OnJobDismissClicked">
+                                    <TextBlock>閉じる(<Underline>X</Underline>)</TextBlock>
+                                </Button>
                             </StackPanel>
                         </Grid>
                     </Border>

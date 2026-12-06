@@ -47,25 +47,28 @@ ShellEffectExecutor (delete,  │      AppState.Reports (newest first, 10) ─�
    `Effect.AppendOperationLog`; Runtime appends zrr's TSV lines to `%APPDATA%\zurari_w\operations.log`
    (rotate to `.1` at 10 MB, failures ignored). The window shows this session's reports only.
 5. **Window**, not the 7c list picker (rows have columns and a detail line): reports on the left,
-   rows on the right (元 / 先 / 結果 / 取消), the highlighted row's reason underneath. Shift+L opens it on
-   the newest report; ↑↓ rows, Shift+↑↓ reports (Shift+L or Esc closes), Enter jumps to the row's destination (its
-   source when there is none) with the file under the cursor via 7c's `ResolveJump`, Esc closes.
+   rows on the right (元 / 先 / 結果 / 取消), the highlighted row's reason underneath, the keys on a line
+   at the bottom. Shift+L opens it on the newest report with the rows focused. The two columns work like
+   the main window's (user, after the first hands-on round): ← / → move the keys between the reports
+   and the rows (the focused one framed in the accent colour), ↑↓ move within it, Enter on a report
+   goes into it, Enter on a row jumps to its destination (its source when there is none) with the file
+   under the cursor via 7c's `ResolveJump`; Esc or Shift+L closes.
    Nothing to show: notice 操作レポートはまだありません.
 6. **Opened by key only**, never automatically after an operation (rwf decided the same: it would get
    in the way of the next operation).
 
 ## Status
 
-1249 tests, `scripts/check.ps1` green.
+1253 tests, `scripts/check.ps1` green.
 
 | | Item | Status | Commit |
 |---|---|---|---|
-| 7d.0 | This plan (rwf model; undo split to 7e) | `[x]` user approved 2026-12-05 | (this commit) |
-| 7d.1 | Core: report model, `UndoFor`, `Reports`, `ReportView`, Msgs, log effect | `[x]` | (this commit) |
-| 7d.2 | Runtime: job engine / rename / mkdir report; operations.log | `[x]` | (this commit) |
-| 7d.3 | Shell: delete, purge and drop report; App wiring | `[x]` | (this commit) |
-| 7d.4 | Controls + App: report window, Shift+L, hints | `[x]` | (this commit) |
-| 7d.5 | Manual verification (in the user's test folder); roadmap/summary/spec | `[~]` docs updated; hands-on check pending | |
+| 7d.0 | This plan (rwf model; undo split to 7e) | `[x]` user approved 2026-12-05 | `85782bb` |
+| 7d.1 | Core: report model, `UndoFor`, `Reports`, `ReportView`, Msgs, log effect | `[x]` | `85782bb` |
+| 7d.2 | Runtime: job engine / rename / mkdir report; operations.log | `[x]` | `85782bb` |
+| 7d.3 | Shell: delete, purge and drop report; App wiring | `[x]` | `85782bb` |
+| 7d.4 | Controls + App: report window, Shift+L, hints | `[x]` | `85782bb` |
+| 7d.5 | Manual verification (in the user's test folder); roadmap/summary/spec | `[~]` first round fixed (this commit); re-check pending | |
 
 ---
 
@@ -125,3 +128,11 @@ and `scripts/check.ps1` green; new Msgs go into `GenMsg`; no LINQ.
   `scripts/check.ps1` could not run while the user's Zurari.App held the build output; the suite was
   run into a scratch artifacts folder (Core 560, Runtime 227, Controls 124, App 251, Shell 59,
   Gallery 21, Arch 7), and check.ps1 runs at commit.
+- 2026-12-05: first hands-on round by the user. (1) The job strip's "same name exists" prompt and the
+  finished job's × could only be clicked: now Alt + the underlined letter answers it, the Windows
+  accelerator convention - Alt+O 上書き(O), Alt+S スキップ(S), Alt+C 中止(C) - and Alt+X closes the first
+  finished job (button 閉じる(X)); the status bar says so. Alt, not the bare letter, so that `o`
+  sync, `s` sort and Esc keep their meaning while a job waits (user: do not override normal keys). (2) The report window moved between reports with
+  Shift+↑↓, unlike the main window: now ← / → switch columns and ↑↓ move in the focused one
+  (`Msg.ReportMove`, `Msg.ReportFocus`, `ReportViewState.OnReports`), with a key line at the window's
+  bottom.

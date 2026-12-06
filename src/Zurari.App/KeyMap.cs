@@ -48,8 +48,16 @@ internal static class KeyMap
     {
         ArgumentNullException.ThrowIfNull(state);
 
+        // The job strip's buttons answer to Alt + their underlined letter (the Windows accelerator
+        // convention), so no plain key loses its meaning while a job waits.
+        if (WaitingJob(state) is { } waiting && ResolveConflictKey(key, modifiers, waiting.JobId) is { } answer)
+        {
+            return answer;
+        }
+
         return (key, modifiers) switch
         {
+            (Key.X, ModifierKeys.Alt) when FinishedJob(state) is { } finished => new Msg.JobDismissed(finished.JobId),
             (Key.S, ModifierKeys.None) => new Msg.EnterSortMode(),
             (Key.OemPeriod, ModifierKeys.Control | ModifierKeys.Shift) => new Msg.ToggleHiddenFiles(),
             (Key.W, ModifierKeys.Control) => new Msg.ToggleSplit(),
@@ -89,18 +97,61 @@ internal static class KeyMap
     private const int PickerPage = 10;
 
     /// <summary>
-    /// The message for a key the report window owns (7d), or <c>null</c>. ↑↓ (Ctrl+P / Ctrl+N, PageUp /
-    /// PageDown by ten) move between rows, Shift+↑↓ between reports, Enter goes to the row's item, Esc
+    /// The conflict prompt's keys - Alt + the underlined letter of the job strip's 上書き(O) /
+    /// スキップ(S) / 中止(C) buttons - or <c>null</c> for any other key, which then means what it always does.
+    /// </summary>
+    public static Msg? ResolveConflictKey(Key key, ModifierKeys modifiers, int jobId) => (key, modifiers) switch
+    {
+        (Key.O, ModifierKeys.Alt) => new Msg.JobConflictResolved(jobId, ConflictDecision.Overwrite),
+        (Key.S, ModifierKeys.Alt) => new Msg.JobConflictResolved(jobId, ConflictDecision.Skip),
+        (Key.C, ModifierKeys.Alt) => new Msg.JobConflictResolved(jobId, ConflictDecision.Cancel),
+        _ => null,
+    };
+
+    /// <summary>The first job waiting on the conflict prompt, or <c>null</c>.</summary>
+    private static Job? WaitingJob(AppState state) =>
+        state.Jobs.IsDefaultOrEmpty || !NothingElseOpen(state) ? null : FindJob(state, job => job.Status == JobStatus.WaitingConflict);
+
+    /// <summary>The first finished job still on the strip - what <c>x</c> closes - or <c>null</c>.</summary>
+    private static Job? FinishedJob(AppState state) =>
+        state.Jobs.IsDefaultOrEmpty || !NothingElseOpen(state)
+            ? null
+            : FindJob(state, job => job.Status is JobStatus.Completed or JobStatus.Failed or JobStatus.Cancelled);
+
+    /// <summary>
+    /// No window, bar or mode of its own is taking keys - one job key at a time, from the main window.
+    /// </summary>
+    private static bool NothingElseOpen(AppState state) =>
+        state.InputMode == Core.InputMode.Normal && state.ReportView is null && state.Picker is null
+        && state.Address is null && state.Rename is null;
+
+    private static Job? FindJob(AppState state, Predicate<Job> match)
+    {
+        foreach (var job in state.Jobs)
+        {
+            if (match(job))
+            {
+                return job;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The message for a key the report window owns (7d), or <c>null</c>. Its two columns work like the
+    /// main window's: ← / → move between the reports and the rows, ↑↓ (Ctrl+P / Ctrl+N, PageUp /
+    /// PageDown by ten) within the focused one, Enter goes into a report or to a row's item, Esc
     /// closes. Space, <c>a</c> and <c>u</c> are 7e's (tick, tick all, undo).
     /// </summary>
     public static Msg? ResolveReportKey(Key key, ModifierKeys modifiers) => (key, modifiers) switch
     {
-        (Key.Up, ModifierKeys.None) or (Key.P, ModifierKeys.Control) => new Msg.ReportStep(-1),
-        (Key.Down, ModifierKeys.None) or (Key.N, ModifierKeys.Control) => new Msg.ReportStep(1),
-        (Key.PageUp, ModifierKeys.None) => new Msg.ReportStep(-PickerPage),
-        (Key.PageDown, ModifierKeys.None) => new Msg.ReportStep(PickerPage),
-        (Key.Up, ModifierKeys.Shift) => new Msg.ReportSwitch(-1),
-        (Key.Down, ModifierKeys.Shift) => new Msg.ReportSwitch(1),
+        (Key.Up, ModifierKeys.None) or (Key.P, ModifierKeys.Control) => new Msg.ReportMove(-1),
+        (Key.Down, ModifierKeys.None) or (Key.N, ModifierKeys.Control) => new Msg.ReportMove(1),
+        (Key.PageUp, ModifierKeys.None) => new Msg.ReportMove(-PickerPage),
+        (Key.PageDown, ModifierKeys.None) => new Msg.ReportMove(PickerPage),
+        (Key.Left, ModifierKeys.None) => new Msg.ReportFocus(Reports: true),
+        (Key.Right, ModifierKeys.None) => new Msg.ReportFocus(Reports: false),
         (Key.Enter, ModifierKeys.None) => new Msg.ReportConfirm(),
         (Key.Escape, ModifierKeys.None) or (Key.L, ModifierKeys.Shift) => new Msg.CloseReports(),
         _ => null,

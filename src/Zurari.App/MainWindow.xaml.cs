@@ -949,10 +949,13 @@ public sealed partial class MainWindow : Window, IDisposable
         // Tab is WPF's own focus navigation unless it is taken here, before the tunnelling event gets
         // to it. Claimed only when the map has a message for it (i.e. while split), so a single pane
         // keeps WPF's behaviour. FocusPane also closes sort mode, so this runs ahead of the sort check.
+        // The job strip's keys (Alt+O / Alt+S / Alt+C at a conflict, Alt+X to close a finished job) are
+        // taken here too, before the column list or WPF's own Alt handling can see them.
         if (!IsEditingText()
-            && KeyMap.ResolveNormal(EffectiveKey(e), Keyboard.Modifiers, loop.State) is Msg.FocusPane focusOther)
+            && KeyMap.ResolveNormal(EffectiveKey(e), Keyboard.Modifiers, loop.State)
+                is { } early and (Msg.FocusPane or Msg.JobConflictResolved or Msg.JobDismissed))
         {
-            Dispatch(focusOther);
+            Dispatch(early);
             e.Handled = true;
             return;
         }

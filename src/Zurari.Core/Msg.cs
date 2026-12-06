@@ -629,6 +629,15 @@ public abstract record Msg
     /// </summary>
     public sealed record ReportConfirm : Msg;
 
+    /// <summary>
+    /// ↑↓ in the report window: moves within the focused column - between reports on the left (the
+    /// rows follow, from their first), between rows on the right. Clamped.
+    /// </summary>
+    public sealed record ReportMove(int Delta) : Msg;
+
+    /// <summary>← (<paramref name="Reports"/>) or → in the report window: which column has the keys.</summary>
+    public sealed record ReportFocus(bool Reports) : Msg;
+
     /// <summary>Esc: closes the report window.</summary>
     public sealed record CloseReports : Msg;
 }

@@ -112,6 +112,12 @@ public static partial class Transition
             return (state, NoEffects);
         }
 
+        // On the list of reports, Enter goes into the report, like → (and like Enter on a folder).
+        if (view.OnReports)
+        {
+            return (state with { ReportView = view with { OnReports = false } }, NoEffects);
+        }
+
         var closed = state with { ReportView = null };
         return ReportTarget(report.Kind, report.Records[view.Cursor]) is { } target
             ? (closed, [new Effect.ResolveJump(view.Pane, target, BaseDirectory: null)])

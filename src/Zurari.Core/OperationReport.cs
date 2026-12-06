@@ -164,8 +164,19 @@ public sealed record OperationReport(int Id, OperationKind Kind, DateTime Finish
     }
 }
 
-/// <summary>The open report window (Shift+L): which report, which row, and the pane Enter jumps in.</summary>
+/// <summary>
+/// The open report window (Shift+L): which report, which row, which of its two columns has the keys,
+/// and the pane Enter jumps in. The columns work like the main window's: ← and → move between them,
+/// ↑↓ move within the focused one.
+/// </summary>
 /// <param name="Pane">The pane a jump goes to.</param>
 /// <param name="ReportId">The report shown - one of <see cref="AppState.Reports"/>.</param>
 /// <param name="Cursor">The highlighted row of that report.</param>
-public sealed record ReportViewState(PaneId Pane, int ReportId, int Cursor);
+public sealed record ReportViewState(PaneId Pane, int ReportId, int Cursor)
+{
+    /// <summary>
+    /// The list of reports on the left has the keys; otherwise (the default, on opening) the shown
+    /// report's rows do.
+    /// </summary>
+    public bool OnReports { get; init; }
+}

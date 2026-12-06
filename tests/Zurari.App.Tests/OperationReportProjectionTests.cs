@@ -44,10 +44,11 @@ public class OperationReportProjectionTests
     public void Shift_L_opens_the_reports_and_the_window_owns_its_keys()
     {
         Assert.Equal(new Msg.OpenReports(), KeyMap.ResolveNormal(Key.L, ModifierKeys.Shift, Browsing()));
-        Assert.Equal(new Msg.ReportStep(1), KeyMap.ResolveReportKey(Key.Down, ModifierKeys.None));
-        Assert.Equal(new Msg.ReportStep(-10), KeyMap.ResolveReportKey(Key.PageUp, ModifierKeys.None));
-        Assert.Equal(new Msg.ReportSwitch(1), KeyMap.ResolveReportKey(Key.Down, ModifierKeys.Shift));
-        Assert.Equal(new Msg.ReportSwitch(-1), KeyMap.ResolveReportKey(Key.Up, ModifierKeys.Shift));
+        Assert.Equal(new Msg.ReportMove(1), KeyMap.ResolveReportKey(Key.Down, ModifierKeys.None));
+        Assert.Equal(new Msg.ReportMove(-10), KeyMap.ResolveReportKey(Key.PageUp, ModifierKeys.None));
+        Assert.Equal(new Msg.ReportFocus(Reports: true), KeyMap.ResolveReportKey(Key.Left, ModifierKeys.None));
+        Assert.Equal(new Msg.ReportFocus(Reports: false), KeyMap.ResolveReportKey(Key.Right, ModifierKeys.None));
+        Assert.Null(KeyMap.ResolveReportKey(Key.Down, ModifierKeys.Shift));
         Assert.Equal(new Msg.ReportConfirm(), KeyMap.ResolveReportKey(Key.Enter, ModifierKeys.None));
         Assert.Equal(new Msg.CloseReports(), KeyMap.ResolveReportKey(Key.Escape, ModifierKeys.None));
         Assert.Null(KeyMap.ResolveReportKey(Key.U, ModifierKeys.None));
@@ -92,7 +93,47 @@ public class OperationReportProjectionTests
     public void Hints_mention_Shift_L_and_change_while_the_window_is_open()
     {
         Assert.Contains("Shift+L 操作レポート", StateProjection.ProjectStatusBar(Browsing()).Hints);
-        Assert.StartsWith("↑↓ 行  Shift+↑↓ レポート", StateProjection.ProjectStatusBar(WithMoveReport()).Hints);
+        Assert.Equal(StateProjection.ReportHelp, StateProjection.ProjectStatusBar(WithMoveReport()).Hints);
         Assert.Null(StateProjection.ProjectReport(Browsing()));
+    }
+
+    [Fact]
+    public void The_window_has_a_key_line_and_marks_the_column_with_the_keys()
+    {
+        var vm = StateProjection.ProjectReport(WithMoveReport())!;
+        Assert.True(vm.RowsFocused);
+        Assert.Contains("←→", vm.Help);
+
+        Assert.False(StateProjection.ProjectReport(Apply(WithMoveReport(), new Msg.ReportFocus(Reports: true)))!.RowsFocused);
+    }
+
+    private static AppState WithJob(JobStatus status) =>
+        Browsing() with { Jobs = [new Job(7, JobKind.Copy, [@"C:\in\a.txt"], @"C:\out", status)] };
+
+    [Fact]
+    public void A_conflict_answers_to_Alt_O_S_C_and_says_so()
+    {
+        var waiting = WithJob(JobStatus.WaitingConflict);
+
+        Assert.Equal(new Msg.JobConflictResolved(7, ConflictDecision.Overwrite), KeyMap.ResolveNormal(Key.O, ModifierKeys.Alt, waiting));
+        Assert.Equal(new Msg.JobConflictResolved(7, ConflictDecision.Skip), KeyMap.ResolveNormal(Key.S, ModifierKeys.Alt, waiting));
+        Assert.Equal(new Msg.JobConflictResolved(7, ConflictDecision.Cancel), KeyMap.ResolveNormal(Key.C, ModifierKeys.Alt, waiting));
+        Assert.Contains("Alt+O 上書き", StateProjection.ProjectStatusBar(waiting).Hints);
+
+        // Plain keys keep their own meaning even while a job waits.
+        Assert.Equal(new Msg.EnterSortMode(), KeyMap.ResolveNormal(Key.S, ModifierKeys.None, waiting));
+        Assert.IsNotType<Msg.JobConflictResolved>(KeyMap.ResolveNormal(Key.O, ModifierKeys.None, waiting));
+        Assert.IsNotType<Msg.JobConflictResolved>(KeyMap.ResolveNormal(Key.Escape, ModifierKeys.None, waiting));
+    }
+
+    [Fact]
+    public void Alt_X_closes_a_finished_job_and_only_then()
+    {
+        Assert.Equal(new Msg.JobDismissed(7), KeyMap.ResolveNormal(Key.X, ModifierKeys.Alt, WithJob(JobStatus.Completed)));
+        Assert.Equal(new Msg.JobDismissed(7), KeyMap.ResolveNormal(Key.X, ModifierKeys.Alt, WithJob(JobStatus.Failed)));
+        Assert.Null(KeyMap.ResolveNormal(Key.X, ModifierKeys.Alt, WithJob(JobStatus.Running)));
+        Assert.Null(KeyMap.ResolveNormal(Key.X, ModifierKeys.Alt, Browsing()));
+        Assert.Null(KeyMap.ResolveNormal(Key.X, ModifierKeys.None, WithJob(JobStatus.Completed)));
+        Assert.StartsWith("Alt+X ジョブを閉じる", StateProjection.ProjectStatusBar(WithJob(JobStatus.Completed)).Hints);
     }
 }

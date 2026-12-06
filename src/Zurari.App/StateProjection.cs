@@ -800,6 +800,8 @@ public static class StateProjection
     /// <param name="Rows">The shown report's rows.</param>
     /// <param name="SelectedRow">The highlighted row.</param>
     /// <param name="Detail">The highlighted row in full: paths, and why it failed or cannot be undone.</param>
+    /// <param name="RowsFocused">The rows have the keys (otherwise the list of reports does).</param>
+    /// <param name="Help">The window's own key line, at its bottom.</param>
     public sealed record ReportVm(
         string Title,
         string Counts,
@@ -807,7 +809,12 @@ public static class StateProjection
         int SelectedReport,
         IReadOnlyList<Zurari.Controls.ReportRowItem> Rows,
         int SelectedRow,
-        string Detail);
+        string Detail,
+        bool RowsFocused,
+        string Help);
+
+    /// <summary>The report window's keys - its bottom line, and the status bar's while it is open.</summary>
+    public const string ReportHelp = "←→ 列を移る  ↑↓ 選ぶ  Enter 開く / その場所へ  Esc 閉じる";
 
     /// <summary>Projects the open report window, or <c>null</c> when it is closed.</summary>
     public static ReportVm? ProjectReport(AppState state)
@@ -845,7 +852,9 @@ public static class StateProjection
             selectedReport,
             rows,
             view.Cursor,
-            ReportDetail(report.Kind, report.Records[view.Cursor]));
+            ReportDetail(report.Kind, report.Records[view.Cursor]),
+            !view.OnReports,
+            ReportHelp);
     }
 
     private static string KindName(OperationKind kind) => kind switch
@@ -998,7 +1007,7 @@ public static class StateProjection
 
         if (state.ReportView is not null)
         {
-            return "↑↓ 行  Shift+↑↓ レポート  Enter その場所へ  Esc 閉じる";
+            return ReportHelp;
         }
 
         if (state.Focused.Search is not null)
@@ -1020,11 +1029,43 @@ public static class StateProjection
                 + "N 名前  E 拡張子  S サイズ  M 更新日時  D フォルダ優先  Shift+キー 降順  Esc 閉じる";
         }
 
+        if (JobWaiting(state))
+        {
+            return "同名の項目があります:  Alt+O 上書き  Alt+S スキップ  Alt+C 中止";
+        }
+
+        var finished = JobFinished(state) ? "Alt+X ジョブを閉じる    " : string.Empty;
         var hidden = state.Focused.View.ShowHidden ? "隠しファイル: 表示中" : "隠しファイル";
         var split = state.Panes.Length == 2
             ? "Tab 切替  c/m コピー/移動  o 同期  Shift+O 入替  Ctrl+W 閉じる"
             : "Ctrl+W 分割";
-        return $"/ 検索  F3 Leap    b ピン  h 履歴  Ctrl+L アドレス  Shift+L 操作レポート    S 並べ替え    Ctrl+Shift+. {hidden}    Ctrl+D ピン留め    - 他のウィンドウへ送る    {split}";
+        return $"{finished}/ 検索  F3 Leap    b ピン  h 履歴  Ctrl+L アドレス  Shift+L 操作レポート    S 並べ替え    Ctrl+Shift+. {hidden}    Ctrl+D ピン留め    - 他のウィンドウへ送る    {split}";
+    }
+
+    private static bool JobWaiting(AppState state)
+    {
+        foreach (var job in state.Jobs)
+        {
+            if (job.Status == JobStatus.WaitingConflict)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool JobFinished(AppState state)
+    {
+        foreach (var job in state.Jobs)
+        {
+            if (job.Status is JobStatus.Completed or JobStatus.Failed or JobStatus.Cancelled)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string FieldLabel(SortMode mode) => mode switch

@@ -154,6 +154,35 @@ public class OperationReportTests
     }
 
     [Fact]
+    public void Left_and_right_move_the_keys_between_columns_and_up_down_move_within_the_focused_one()
+    {
+        var state = Apply(
+            Browsing(),
+            Finished(OperationKind.Delete, Ok(@"C:\a\old.txt", null)),
+            Finished(OperationKind.Move, Ok(@"C:\a\1", @"C:\b\1"), Ok(@"C:\a\2", @"C:\b\2")),
+            new Msg.OpenReports());
+        Assert.False(state.ReportView?.OnReports);
+
+        state = Apply(state, new Msg.ReportMove(1));
+        Assert.Equal(1, state.ReportView?.Cursor);
+
+        state = Apply(state, new Msg.ReportFocus(Reports: true), new Msg.ReportMove(1));
+        Assert.True(state.ReportView?.OnReports);
+        Assert.Equal(1, state.ReportView?.ReportId);
+        Assert.Equal(0, state.ReportView?.Cursor);
+
+        // Enter on the list goes into the report, like → - it does not jump.
+        var (entered, effects) = Transition.Apply(state, new Msg.ReportConfirm());
+        Assert.Empty(effects);
+        Assert.False(entered.ReportView?.OnReports);
+        Assert.Equal(1, entered.ReportView?.ReportId);
+
+        Assert.Same(entered, Transition.Apply(entered, new Msg.ReportFocus(Reports: false)).State);
+        var closed = Browsing();
+        Assert.Same(closed, Transition.Apply(closed, new Msg.ReportFocus(Reports: true)).State);
+    }
+
+    [Fact]
     public void Enter_jumps_to_where_the_item_is_now()
     {
         var state = Apply(

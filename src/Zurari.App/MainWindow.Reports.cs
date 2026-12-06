@@ -27,10 +27,20 @@ public sealed partial class MainWindow
         if (!reportWired)
         {
             reportWired = true;
-            Report.ReportClicked += (_, e) => Dispatch(new Msg.ReportSwitch(e.Index - CurrentReportIndex()));
-            Report.RowClicked += (_, e) => Dispatch(new Msg.ReportSelect(e.Index));
+            Report.ReportClicked += (_, e) =>
+            {
+                // A click moves the keys to the column clicked in, as in the main window.
+                Dispatch(new Msg.ReportFocus(Reports: true));
+                Dispatch(new Msg.ReportSwitch(e.Index - CurrentReportIndex()));
+            };
+            Report.RowClicked += (_, e) =>
+            {
+                Dispatch(new Msg.ReportFocus(Reports: false));
+                Dispatch(new Msg.ReportSelect(e.Index));
+            };
             Report.RowActivated += (_, e) =>
             {
+                Dispatch(new Msg.ReportFocus(Reports: false));
                 Dispatch(new Msg.ReportSelect(e.Index));
                 Dispatch(new Msg.ReportConfirm());
             };
@@ -46,7 +56,7 @@ public sealed partial class MainWindow
                 reportCache = (state.Reports, view.ReportId, vm.Reports, vm.Rows);
             }
 
-            Report.Show(vm.Title, vm.Counts, reportCache.List, vm.SelectedReport, reportCache.Rows, vm.SelectedRow, vm.Detail);
+            Report.Show(vm.Title, vm.Counts, reportCache.List, vm.SelectedReport, reportCache.Rows, vm.SelectedRow, vm.Detail, vm.RowsFocused, vm.Help);
             if (shownReport is null)
             {
                 ReportLayer.Visibility = Visibility.Visible;
