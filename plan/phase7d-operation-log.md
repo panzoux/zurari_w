@@ -69,10 +69,10 @@ ShellEffectExecutor (delete,  │      AppState.Reports (newest first, 10) ─�
 | 7d.3 | Shell: delete, purge and drop report; App wiring | `[x]` | `85782bb` |
 | 7d.4 | Controls + App: report window, Shift+L, hints | `[x]` | `85782bb` |
 | 7d.5 | Manual verification (in the user's test folder); roadmap/summary/spec | `[~]` first round fixed `824e4d8`; re-check pending | |
-| 7d.6 | Round 2 bugs: Ctrl+W lower pane gets the whole chain (drives, parents, cursor); `m` says 移動先 | `[x]` | (this commit) |
-| 7d.7 | Report window: the main window's cursor colors - pale blue `#B3D3F2` in the column with the keys, grey `#E0E0E0` in the other; no frame | `[x]` code; hands-on check pending | (this commit) |
-| 7d.8 | Same-name dialog (modal, like the history list), one item at a time (rwf): src / dest date, size, folder; 上書き(O) / 新しければ上書き(N) / スキップ(S) / 改名(R) / キャンセル(C), Shift = this and the rest; rename in its own dialog (複写元名 / 新しい名) | `[x]` code; hands-on check pending | (this commit) |
-| 7d.9 | Bottom task panel replaces the job strip (rwf): running jobs with progress (copy, move, delete), finished ones close by themselves and stay as coloured log lines; Alt+T shows / hides it | `[~]` copy / move done, hands-on check pending; delete's progress line open (see 2026-12-07) | (this commit) |
+| 7d.6 | Round 2 bugs: Ctrl+W lower pane gets the whole chain (drives, parents, cursor); `m` says 移動先 | `[x]` | `10769ec` |
+| 7d.7 | Report window: the main window's cursor colors - pale blue `#B3D3F2` in the column with the keys, grey `#E0E0E0` in the other; no frame | `[x]` code; hands-on check pending | `10769ec` |
+| 7d.8 | Same-name dialog (modal, like the history list), one item at a time (rwf): src / dest date, size, folder; 上書き(O) / 新しければ上書き(N) / スキップ(S) / 改名(R) / キャンセル(C), Shift = this and the rest; rename in its own dialog (複写元名 / 新しい名) | `[x]` code; hands-on check pending | `10769ec` |
+| 7d.9 | Bottom task panel replaces the job strip (rwf): running jobs with progress (copy, move, delete), finished ones close by themselves and stay as coloured log lines; Alt+T shows / hides it | `[~]` copy / move done, hands-on check pending; delete's progress line open (see 2026-12-07) | `10769ec` |
 
 ---
 
