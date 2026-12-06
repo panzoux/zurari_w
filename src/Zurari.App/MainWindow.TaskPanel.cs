@@ -6,9 +6,9 @@ using Zurari.Core;
 namespace Zurari.App;
 
 /// <summary>
-/// The task panel of <see cref="MainWindow"/> (7d, after rwf's): the running jobs (the
-/// <see cref="JobStripRows"/> rows) over a log of recent operations
-/// (<see cref="StateProjection.ProjectTaskLog"/>). Alt+T hides and shows it.
+/// The task panel of <see cref="MainWindow"/> (7d, after rwf's): a log of recent operations
+/// (<see cref="StateProjection.ProjectTaskLog"/>) that grows downwards, newest at the bottom, with
+/// the running jobs (the <see cref="JobStripRows"/> rows) under it. Alt+T hides and shows it.
 /// </summary>
 public sealed partial class MainWindow
 {
@@ -18,6 +18,9 @@ public sealed partial class MainWindow
 
     /// <summary>The reports the log was last built from; the log is rebuilt only when they change.</summary>
     private System.Collections.Immutable.ImmutableArray<OperationReport> loggedReports;
+
+    /// <summary>What the panel last scrolled to the bottom for.</summary>
+    private (System.Collections.Immutable.ImmutableArray<OperationReport> Reports, int Jobs) scrolledFor;
 
     private void RenderTaskPanel(AppState state)
     {
@@ -40,6 +43,14 @@ public sealed partial class MainWindow
                     },
                 });
             }
+        }
+
+        // Follow the bottom, where the newest line and the running jobs are.
+        if (state.Reports != scrolledFor.Reports || state.Jobs.Length != scrolledFor.Jobs)
+        {
+            scrolledFor = (state.Reports, state.Jobs.Length);
+            // Once the new lines are laid out, or the end is still the old one.
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, TaskScroll.ScrollToEnd);
         }
 
         var empty = state.Jobs.IsEmpty && state.Reports.IsEmpty;

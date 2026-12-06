@@ -183,3 +183,5 @@ and `scripts/check.ps1` green; new Msgs go into `GenMsg`; no LINQ.
   a click with Shift held answers for the rest too. Finished, failed and cancelled jobs leave the panel
   at once (a failure also raises a notice); the report is the log line. Sizes use the window's usual
   format (`3.0 KB`). Still open: delete's progress line (shell-driven), left for 7d.9.
+- 2026-12-07: hands-on: the log grew upwards (newest first). Now it reads like a log: oldest at the
+  top, newest at the bottom, the running jobs under it, and the panel follows the bottom.

@@ -111,7 +111,7 @@ public class ConflictDialogProjectionTests
     }
 
     [Fact]
-    public void The_task_log_has_a_line_per_report_newest_first_and_a_line_per_failure()
+    public void The_task_log_has_a_line_per_report_newest_last_and_a_line_per_failure()
     {
         var state = AppState.Initial;
         state = Transition.Apply(state, new Msg.OperationFinished(
@@ -128,11 +128,12 @@ public class ConflictDialogProjectionTests
 
         var log = StateProjection.ProjectTaskLog(state);
 
+        // A log grows downwards: the newest at the bottom.
         Assert.Equal(3, log.Count);
-        Assert.Equal(@"14:32 移動 2 件 → D:\test\b  完了 (上書き 1, 失敗 1)", log[0].Text);
-        Assert.Equal(StateProjection.TaskLogTone.Failed, log[0].Tone);
-        Assert.Equal("14:32 移動 失敗: z.txt — アクセスが拒否されました", log[1].Text);
-        Assert.Equal(@"14:30 コピー 1 件 → D:\test\b  完了", log[2].Text);
-        Assert.Equal(StateProjection.TaskLogTone.Done, log[2].Tone);
+        Assert.Equal(@"14:30 コピー 1 件 → D:\test\b  完了", log[0].Text);
+        Assert.Equal(StateProjection.TaskLogTone.Done, log[0].Tone);
+        Assert.Equal(@"14:32 移動 2 件 → D:\test\b  完了 (上書き 1, 失敗 1)", log[1].Text);
+        Assert.Equal(StateProjection.TaskLogTone.Failed, log[1].Tone);
+        Assert.Equal("14:32 移動 失敗: z.txt — アクセスが拒否されました", log[2].Text);
     }
 }

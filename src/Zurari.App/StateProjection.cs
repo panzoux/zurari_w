@@ -1117,15 +1117,17 @@ public static class StateProjection
     public sealed record TaskLogLine(string Text, TaskLogTone Tone);
 
     /// <summary>
-    /// The task panel's log (7d, after rwf's task panel): one line per kept report, newest first,
+    /// The task panel's log (7d, after rwf's task panel): one line per kept report, oldest first so
+    /// the newest is at the bottom, as a log grows,
     /// each followed by a line per item that failed.
     /// </summary>
     public static IReadOnlyList<TaskLogLine> ProjectTaskLog(AppState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         var lines = new List<TaskLogLine>(state.Reports.Length);
-        foreach (var report in state.Reports)
+        for (var r = state.Reports.Length - 1; r >= 0; r--)
         {
+            var report = state.Reports[r];
             int ok = 0, skipped = 0, failed = 0, overwrote = 0;
             foreach (var record in report.Records)
             {

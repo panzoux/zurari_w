@@ -56,8 +56,8 @@
                 </DockPanel>
             </Grid>
         </Border>
-        <!-- The task panel (7d, after rwf's): running jobs with their progress, then one log line per
-             recent operation report, newest first. Alt+T hides it. Questions never come here: the
+        <!-- The task panel (7d, after rwf's): one log line per recent operation report, oldest first
+             (the newest at the bottom), then the running jobs with their progress. Alt+T hides it. Questions never come here: the
              same-name dialog is modal (ConflictLayer). MainWindow.TaskPanel.cs fills the log. -->
         <Border x:Name="TaskPanel" DockPanel.Dock="Bottom" Margin="8,0,8,4"
                 BorderBrush="#FFB0B0B0" BorderThickness="1">
@@ -67,8 +67,9 @@
                                Text="Alt+T 表示 / 非表示   Shift+L 詳細" />
                     <TextBlock Margin="6,1" FontSize="11" Foreground="#FF606060" Text="作業" />
                 </DockPanel>
-                <ScrollViewer MaxHeight="96" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer x:Name="TaskScroll" MaxHeight="96" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="6,1">
+                        <StackPanel x:Name="TaskLog" />
                         <ItemsControl x:Name="JobStrip">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -88,7 +89,6 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <StackPanel x:Name="TaskLog" />
                     </StackPanel>
                 </ScrollViewer>
             </DockPanel>
