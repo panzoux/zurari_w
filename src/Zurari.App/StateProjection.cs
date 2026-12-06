@@ -308,7 +308,8 @@ public static class StateProjection
                 "完了"),
             JobStatus.Failed => ($"失敗: {job.Error}", "失敗"),
             JobStatus.Cancelled => ("キャンセル済み", "キャンセル済み"),
-            JobStatus.WaitingConflict => ($"同名のファイルが {job.ConflictCount} 件あります", "確認中"),
+            JobStatus.WaitingConflict => (
+                job.Conflict is { } asked ? $"同名 {asked.Index}/{asked.Total} を確認中" : "同名を確認中", "確認中"),
             _ => (string.Empty, string.Empty),
         };
 
@@ -988,6 +989,12 @@ public static class StateProjection
     /// </summary>
     private static string HintsFor(AppState state)
     {
+        // The same-name dialog has its own key line; nothing behind it takes keys.
+        if (state.AskingJob is not null)
+        {
+            return string.Empty;
+        }
+
         // Enter and Esc in a rename box are obvious, and nothing else applies while typing.
         if (state.Rename is not null)
         {
@@ -1029,43 +1036,164 @@ public static class StateProjection
                 + "N 名前  E 拡張子  S サイズ  M 更新日時  D フォルダ優先  Shift+キー 降順  Esc 閉じる";
         }
 
-        if (JobWaiting(state))
-        {
-            return "同名の項目があります:  Alt+O 上書き  Alt+S スキップ  Alt+C 中止";
-        }
-
-        var finished = JobFinished(state) ? "Alt+X ジョブを閉じる    " : string.Empty;
         var hidden = state.Focused.View.ShowHidden ? "隠しファイル: 表示中" : "隠しファイル";
         var split = state.Panes.Length == 2
             ? "Tab 切替  c/m コピー/移動  o 同期  Shift+O 入替  Ctrl+W 閉じる"
             : "Ctrl+W 分割";
-        return $"{finished}/ 検索  F3 Leap    b ピン  h 履歴  Ctrl+L アドレス  Shift+L 操作レポート    S 並べ替え    Ctrl+Shift+. {hidden}    Ctrl+D ピン留め    - 他のウィンドウへ送る    {split}";
+        return $"/ 検索  F3 Leap    b ピン  h 履歴  Ctrl+L アドレス  Shift+L 操作レポート    S 並べ替え    Ctrl+Shift+. {hidden}    Ctrl+D ピン留め    - 他のウィンドウへ送る    {split}";
     }
 
-    private static bool JobWaiting(AppState state)
+    /// <summary>The same-name dialog (7d), drawn by <see cref="Zurari.Controls.ConflictDialog"/>.</summary>
+    /// <param name="Renaming">The 改名 box is open (otherwise the buttons).</param>
+    /// <param name="Heading">First line: <c>コピー 12 件 同名 1/3: memo.txt</c> (no name while renaming).</param>
+    /// <param name="SourceLine"><c>src : 2026-11-28 09:15  3.0 KB  D:\test\a</c>.</param>
+    /// <param name="DestLine"><c>dest: …</c>, the same shape.</param>
+    /// <param name="SourceName"><c>複写元名: memo.txt</c>, while renaming.</param>
+    /// <param name="Text">The name typed so far, while renaming.</param>
+    /// <param name="Error">Why the typed name was refused, while it is still the one typed.</param>
+    /// <param name="Help">The dialog's key line.</param>
+    public sealed record ConflictVm(
+        bool Renaming, string Heading, string SourceLine, string DestLine, string SourceName, string Text, string? Error, string Help);
+
+    /// <summary>Projects the same-name dialog, or <c>null</c> when no job is asking.</summary>
+    public static ConflictVm? ProjectConflict(AppState state)
     {
-        foreach (var job in state.Jobs)
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.AskingJob is not { Conflict: { } item } job)
         {
-            if (job.Status == JobStatus.WaitingConflict)
+            return null;
+        }
+
+        var what = job.Kind == JobKind.Move ? "移動" : "コピー";
+        var count = $"{what} {job.Sources.Length} 件 同名 {item.Index}/{item.Total}";
+        if (state.ConflictRename is { } typing && typing.JobId == job.JobId)
+        {
+            var error = item.RenameError is { } refused && typing.Text == item.AttemptedName ? refused : null;
+            return new ConflictVm(
+                true, count, string.Empty, string.Empty, "複写元名: " + LastPathSegment(item.SourcePath), typing.Text, error,
+                "Enter 決定   Esc 戻る");
+        }
+
+        var rest = item.Total - item.Index + 1;
+        var help = rest > 1
+            ? $"O / N / S: この 1 件   Shift+O / N / S: 残り {rest} 件すべて   R 改名   C・Esc 中止"
+            : "O / N / S: この 1 件   R 改名   C・Esc 中止";
+        return new ConflictVm(
+            false,
+            $"{count}: {item.Name}",
+            ConflictSide("src ", item.SourceModified, item.SourceSize, item.SourcePath, item.IsDirectory, item.SourceModified > item.DestModified),
+            ConflictSide("dest", item.DestModified, item.DestSize, item.DestPath, item.IsDirectory, item.DestModified > item.SourceModified),
+            string.Empty,
+            string.Empty,
+            null,
+            help);
+    }
+
+    private static string ConflictSide(string label, DateTime modified, long size, string path, bool isDirectory, bool newer)
+    {
+        var sizeText = isDirectory ? "フォルダー" : FormatBytes(size);
+        var folder = System.IO.Path.GetDirectoryName(path) ?? path;
+        var mark = newer ? "   (新しい)" : string.Empty;
+        return string.Create(
+            CultureInfo.InvariantCulture, $"{label}: {modified:yyyy-MM-dd HH:mm}  {sizeText,9}  {folder}{mark}");
+    }
+
+    /// <summary>How a task-panel log line is coloured.</summary>
+    public enum TaskLogTone
+    {
+        /// <summary>Done, nothing left out.</summary>
+        Done,
+
+        /// <summary>Done, but something was skipped.</summary>
+        Partial,
+
+        /// <summary>Something failed.</summary>
+        Failed,
+    }
+
+    /// <summary>One log line of the task panel.</summary>
+    /// <param name="Text"><c>14:32 移動 4 件 → D:\test\b  完了 (上書き 1, 失敗 1)</c>.</param>
+    /// <param name="Tone">Its colour.</param>
+    public sealed record TaskLogLine(string Text, TaskLogTone Tone);
+
+    /// <summary>
+    /// The task panel's log (7d, after rwf's task panel): one line per kept report, newest first,
+    /// each followed by a line per item that failed.
+    /// </summary>
+    public static IReadOnlyList<TaskLogLine> ProjectTaskLog(AppState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var lines = new List<TaskLogLine>(state.Reports.Length);
+        foreach (var report in state.Reports)
+        {
+            int ok = 0, skipped = 0, failed = 0, overwrote = 0;
+            foreach (var record in report.Records)
             {
-                return true;
+                switch (record.Outcome)
+                {
+                    case OperationOutcome.Ok:
+                        ok++;
+                        overwrote += record.Overwrote ? 1 : 0;
+                        skipped += record.SkippedInside;
+                        break;
+                    case OperationOutcome.Skipped:
+                        skipped++;
+                        break;
+                    default:
+                        failed++;
+                        break;
+                }
+            }
+
+            var extras = new List<string>(3);
+            if (overwrote > 0)
+            {
+                extras.Add($"上書き {overwrote}");
+            }
+
+            if (skipped > 0)
+            {
+                extras.Add($"スキップ {skipped}");
+            }
+
+            if (failed > 0)
+            {
+                extras.Add($"失敗 {failed}");
+            }
+
+            var time = report.FinishedAt.ToString("HH:mm", CultureInfo.InvariantCulture);
+            var kind = KindName(report.Kind);
+            var status = ok == 0 && failed > 0 ? "失敗" : "完了";
+            var detail = extras.Count > 0 ? $" ({string.Join(", ", extras)})" : string.Empty;
+            var tone = failed > 0 ? TaskLogTone.Failed : skipped > 0 ? TaskLogTone.Partial : TaskLogTone.Done;
+            lines.Add(new TaskLogLine($"{time} {kind}{TaskLogWhat(report)}  {status}{detail}", tone));
+
+            foreach (var record in report.Records)
+            {
+                if (record.Outcome == OperationOutcome.Failed)
+                {
+                    var name = LastPathSegment(record.Source ?? record.Destination ?? string.Empty);
+                    lines.Add(new TaskLogLine($"{time} {kind} 失敗: {name} — {record.Reason}", TaskLogTone.Failed));
+                }
             }
         }
 
-        return false;
+        return lines;
     }
 
-    private static bool JobFinished(AppState state)
+    private static string TaskLogWhat(OperationReport report)
     {
-        foreach (var job in state.Jobs)
+        var first = report.Records[0];
+        return report.Kind switch
         {
-            if (job.Status is JobStatus.Completed or JobStatus.Failed or JobStatus.Cancelled)
-            {
-                return true;
-            }
-        }
-
-        return false;
+            OperationKind.Delete => $" {report.Records.Length} 件 → ごみ箱",
+            OperationKind.Purge => $" {report.Records.Length} 件",
+            OperationKind.Rename => $" {LastPathSegment(first.Source ?? string.Empty)} → {LastPathSegment(first.Destination ?? string.Empty)}",
+            OperationKind.NewFolder => $" {first.Destination}",
+            _ => first.Destination is { } to
+                ? $" {report.Records.Length} 件 → {System.IO.Path.GetDirectoryName(to) ?? to}"
+                : $" {report.Records.Length} 件",
+        };
     }
 
     private static string FieldLabel(SortMode mode) => mode switch

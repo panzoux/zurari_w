@@ -34,19 +34,43 @@ public static partial class Transition
             return (state, NoEffects);
         }
 
+        // The new pane is a copy of the focused one's whole chain - drive list, every parent, the
+        // folder, the cursor in each - so ← walks up from it as from the original (zrr). Only the
+        // focused column and the ones left of it: what lies right of the focus is a preview of the
+        // cursor's folder, which the new pane is free to show again by moving its own cursor.
         var id = new PaneId(state.NextPaneId);
         var view = newPaneView ?? state.Focused.View;
-        var column = new Column(source.Location, Entries: [], Cursor: -1, Load: LoadState.Loading);
-        if (source.Location is Location.Drives)
+        var shell = new Pane(id, [], 0) { View = view };
+        var (columns, reads) = CopyColumns(state.Focused, state.Focused.FocusedColumn + 1, shell, view);
+        var pane = shell with { Columns = columns, FocusedColumn = columns.Length - 1 };
+        var next = state with { Panes = state.Panes.Add(pane), NextPaneId = state.NextPaneId + 1 };
+        reads.Add(PaneViews(next));
+        return (next, reads);
+    }
+
+    /// <summary>
+    /// The first <paramref name="count"/> columns of <paramref name="from"/>, for <paramref name="to"/>:
+    /// without marks or a Leap filter (both belong to the pane they were made in), filtered for
+    /// <paramref name="view"/>, and a read for each column still loading - the pending read answers to
+    /// <paramref name="from"/>'s column, so the copy would otherwise stay Loading for ever.
+    /// </summary>
+    private static (ImmutableArray<Column> Columns, List<Effect> Reads) CopyColumns(
+        Pane from, int count, Pane to, ViewOptions view)
+    {
+        var columns = ImmutableArray.CreateBuilder<Column>(count);
+        var reads = new List<Effect>();
+        for (var i = 0; i < count; i++)
         {
-            // Every drive list shows the same collapsed sections; a fresh one starting empty would
-            // let a toggle here overwrite the set the other pane (and the settings) hold.
-            column = column.WithCollapsedGroups(source.CollapsedGroups, view);
+            var column = from.Columns[i];
+            var copy = column.WithAllEntries(WithoutMarks(column.AllEntries), view);
+            columns.Add(copy.Filter is null ? copy : copy.WithFilter(null, view, cursorToBest: false));
+            if (column.Load == LoadState.Loading)
+            {
+                reads.Add(new Effect.ReadDirectory(to.Ref(i), column.Location));
+            }
         }
 
-        var pane = new Pane(id, [column], 0) { View = view };
-        var next = state with { Panes = state.Panes.Add(pane), NextPaneId = state.NextPaneId + 1 };
-        return (next, [new Effect.ReadDirectory(pane.Ref(0), source.Location), PaneViews(next)]);
+        return (columns.MoveToImmutable(), reads);
     }
 
     private static AppState FocusPane(AppState state, PaneId id)
@@ -85,19 +109,8 @@ public static partial class Transition
 
         var mine = state.Focused;
         var other = state.Panes[1 - state.FocusedPane];
-        var columns = ImmutableArray.CreateBuilder<Column>(other.Columns.Length);
-        var effects = new List<Effect>();
-        for (var i = 0; i < other.Columns.Length; i++)
-        {
-            var column = other.Columns[i];
-            columns.Add(column.WithAllEntries(WithoutMarks(column.AllEntries), mine.View));
-            if (column.Load == LoadState.Loading)
-            {
-                effects.Add(new Effect.ReadDirectory(mine.Ref(i), column.Location));
-            }
-        }
-
-        var synced = state.WithPane(mine with { Columns = columns.MoveToImmutable(), FocusedColumn = other.FocusedColumn });
+        var (columns, effects) = CopyColumns(other, other.Columns.Length, mine, mine.View);
+        var synced = state.WithPane(mine with { Columns = columns, FocusedColumn = other.FocusedColumn });
         return (synced with { Rename = null, InputMode = InputMode.Normal }, effects);
     }
 
@@ -156,7 +169,7 @@ public static partial class Transition
         // drop it all without a word. Same-or-inside was refused above, so only the parent rule is left.
         if (FilterDropSources(dest, sources).IsEmpty)
         {
-            return (state with { Notice = "コピー先が元と同じフォルダーです" }, NoEffects);
+            return (state with { Notice = (isMove ? "移動先" : "コピー先") + "が元と同じフォルダーです" }, NoEffects);
         }
 
         // `at` only checks that the source column still exists; the destination is destOverride.

@@ -56,59 +56,43 @@
                 </DockPanel>
             </Grid>
         </Border>
-        <!-- Deliberately uncapped: a job row can hold the conflict prompt's buttons, and a waiting
-             prompt must never scroll out of sight. Window MinHeight 400 = 2 x 120 panes + 6 splitter
-             + status bar ~24 + path bar ~21 + this strip (4 margin + one job row ~55) + ~39 title bar
-             and frame, rounded up. It allows for one job row; with more jobs on a minimum-size window
-             the panes are squeezed, by choice. -->
-        <ItemsControl x:Name="JobStrip" DockPanel.Dock="Bottom" Margin="8,0,8,4">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <Border BorderBrush="#FFB0B0B0" BorderThickness="0,0,0,1" Padding="0,4">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0">
-                                <TextBlock Text="{Binding Description}" FontSize="11" />
-                                <ProgressBar Height="8" Width="160" Maximum="1" Margin="0,2,0,2"
-                                             HorizontalAlignment="Left"
-                                             Value="{Binding ProgressFraction, Mode=OneWay}"
-                                             IsIndeterminate="{Binding IsIndeterminate}" />
-                                <TextBlock Text="{Binding Detail}" FontSize="10" Foreground="#FF808080"
-                                           TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button FontSize="11" Padding="4,0" ToolTip="Alt+O"
-                                        Visibility="{Binding IsWaitingConflict, Converter={StaticResource BoolToVisibility}}"
-                                        Click="OnJobOverwriteClicked">
-                                    <TextBlock>上書き(<Underline>O</Underline>)</TextBlock>
-                                </Button>
-                                <Button FontSize="11" Padding="4,0" Margin="4,0,0,0" ToolTip="Alt+S"
-                                        Visibility="{Binding IsWaitingConflict, Converter={StaticResource BoolToVisibility}}"
-                                        Click="OnJobSkipConflictClicked">
-                                    <TextBlock>スキップ(<Underline>S</Underline>)</TextBlock>
-                                </Button>
-                                <Button FontSize="11" Padding="4,0" Margin="4,0,0,0" ToolTip="Alt+C"
-                                        Visibility="{Binding IsWaitingConflict, Converter={StaticResource BoolToVisibility}}"
-                                        Click="OnJobCancelConflictClicked">
-                                    <TextBlock>中止(<Underline>C</Underline>)</TextBlock>
-                                </Button>
-                                <Button Content="キャンセル" FontSize="11" Padding="4,0"
-                                        Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}"
-                                        Click="OnJobCancelClicked" />
-                                <Button FontSize="11" Padding="4,0" Margin="4,0,0,0" ToolTip="Alt+X"
-                                        Visibility="{Binding IsFinished, Converter={StaticResource BoolToVisibility}}"
-                                        Click="OnJobDismissClicked">
-                                    <TextBlock>閉じる(<Underline>X</Underline>)</TextBlock>
-                                </Button>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <!-- The task panel (7d, after rwf's): running jobs with their progress, then one log line per
+             recent operation report, newest first. Alt+T hides it. Questions never come here: the
+             same-name dialog is modal (ConflictLayer). MainWindow.TaskPanel.cs fills the log. -->
+        <Border x:Name="TaskPanel" DockPanel.Dock="Bottom" Margin="8,0,8,4"
+                BorderBrush="#FFB0B0B0" BorderThickness="1">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Background="#FFF0F0F0">
+                    <TextBlock DockPanel.Dock="Right" Margin="6,1" FontSize="11" Foreground="#FF606060"
+                               Text="Alt+T 表示 / 非表示   Shift+L 詳細" />
+                    <TextBlock Margin="6,1" FontSize="11" Foreground="#FF606060" Text="作業" />
+                </DockPanel>
+                <ScrollViewer MaxHeight="96" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="6,1">
+                        <ItemsControl x:Name="JobStrip">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,1">
+                                        <Button DockPanel.Dock="Right" Content="中止" FontSize="11" Padding="6,0"
+                                                Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}"
+                                                Click="OnJobCancelClicked" />
+                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Description}" FontSize="11"
+                                                   VerticalAlignment="Center" />
+                                        <ProgressBar DockPanel.Dock="Left" Height="8" Width="120" Maximum="1" Margin="8,0"
+                                                     VerticalAlignment="Center"
+                                                     Value="{Binding ProgressFraction, Mode=OneWay}"
+                                                     IsIndeterminate="{Binding IsIndeterminate}" />
+                                        <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="#FF606060"
+                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel x:Name="TaskLog" />
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
         <!-- Two rows of panes. The second row and the splitter are collapsed (height 0) until the
              split opens; Render sizes them. -->
         <!-- The panes, with the list picker (7c: b / h / the destination of c and m) drawn over them.
@@ -137,6 +121,11 @@
                 MouseLeftButtonDown="OnReportLayerMouseDown">
             <controls:OperationReportView x:Name="Report" HorizontalAlignment="Center" VerticalAlignment="Top"
                                           Margin="0,24,0,0" PreviewKeyDown="OnReportPreviewKeyDown" />
+        </Border>
+        <!-- The same-name dialog (7d): modal while a job asks; it covers the panes so no click reaches
+             them. MainWindow.Conflict.cs drives it; its keys are taken in OnWindowPreviewKeyDown. -->
+        <Border x:Name="ConflictLayer" Background="#59000000" Visibility="Collapsed">
+            <controls:ConflictDialog x:Name="Conflict" />
         </Border>
         </Grid>
     </DockPanel>

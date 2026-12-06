@@ -104,8 +104,8 @@ public sealed class OperationReportRuntimeTests : IDisposable
         using (var engine = new JobEngine(skipQueue.Enqueue))
         {
             engine.Submit(new Effect.RunFileJob(1, JobKind.Copy, [a, Path.Combine(root, "src", "dir")], dest));
-            WaitFor<Msg.JobConflictsFound>(skipQueue, skipSeen);
-            engine.Submit(new Effect.ResolveJobConflict(1, ConflictDecision.Skip));
+            WaitFor<Msg.JobConflictAsked>(skipQueue, skipSeen);
+            engine.Submit(new Effect.ResolveJobConflict(1, ConflictDecision.Skip, ToRest: true));
             WaitFor<Msg.JobCompleted>(skipQueue, skipSeen);
         }
 
@@ -120,7 +120,7 @@ public sealed class OperationReportRuntimeTests : IDisposable
         using (var engine = new JobEngine(overwriteQueue.Enqueue))
         {
             engine.Submit(new Effect.RunFileJob(2, JobKind.Copy, [a], dest));
-            WaitFor<Msg.JobConflictsFound>(overwriteQueue, overwriteSeen);
+            WaitFor<Msg.JobConflictAsked>(overwriteQueue, overwriteSeen);
             engine.Submit(new Effect.ResolveJobConflict(2, ConflictDecision.Overwrite));
             WaitFor<Msg.JobCompleted>(overwriteQueue, overwriteSeen);
         }
@@ -161,7 +161,7 @@ public sealed class OperationReportRuntimeTests : IDisposable
         var seen = new List<Msg>();
         using var engine = new JobEngine(queue.Enqueue);
         engine.Submit(new Effect.RunFileJob(1, JobKind.Copy, [a], Path.Combine(root, "dest")));
-        WaitFor<Msg.JobConflictsFound>(queue, seen);
+        WaitFor<Msg.JobConflictAsked>(queue, seen);
         engine.Submit(new Effect.ResolveJobConflict(1, ConflictDecision.Cancel));
         WaitFor<Msg.JobCancelled>(queue, seen);
 

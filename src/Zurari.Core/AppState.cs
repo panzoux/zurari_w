@@ -989,6 +989,32 @@ public sealed record AppState
     /// <summary>The open report window (Shift+L), or <c>null</c>.</summary>
     public ReportViewState? ReportView { get; init; }
 
+    /// <summary>
+    /// The same-name dialog's 改名 box, or <c>null</c> while it shows its buttons (or is not open).
+    /// The dialog itself is open whenever a job is <see cref="JobStatus.WaitingConflict"/>.
+    /// </summary>
+    public ConflictRenameState? ConflictRename { get; init; }
+
+    /// <summary>The task panel at the bottom is hidden (Alt+T).</summary>
+    public bool TaskPanelHidden { get; init; }
+
+    /// <summary>The job the same-name dialog is asking for - the first one waiting - or <c>null</c>.</summary>
+    public Job? AskingJob
+    {
+        get
+        {
+            foreach (var job in Jobs)
+            {
+                if (job.Status == JobStatus.WaitingConflict)
+                {
+                    return job;
+                }
+            }
+
+            return null;
+        }
+    }
+
     /// <summary>The report with <paramref name="id"/>, or <c>null</c> when it has been dropped.</summary>
     public OperationReport? ReportById(int id)
     {
@@ -1274,6 +1300,29 @@ public sealed record AppState
         }
 
         CheckReports(violations);
+
+        // The 改名 box answers a question that is still being asked.
+        if (ConflictRename is { } typing)
+        {
+            var asking = false;
+            foreach (var job in Jobs)
+            {
+                asking |= job.JobId == typing.JobId && job.Status == JobStatus.WaitingConflict;
+            }
+
+            if (!asking)
+            {
+                violations.Add($"ConflictRename names job {typing.JobId}, which is not asking.");
+            }
+        }
+
+        foreach (var job in Jobs)
+        {
+            if ((job.Status == JobStatus.WaitingConflict) != (job.Conflict is not null))
+            {
+                violations.Add($"Job {job.JobId} is {job.Status} with Conflict {(job.Conflict is null ? "unset" : "set")}.");
+            }
+        }
     }
 
     /// <summary>Operation reports and the report window (7d).</summary>

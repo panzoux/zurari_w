@@ -63,7 +63,8 @@ public class TransitionProperties
     private static Gen<int> GenJobId => Gen.Int[-2, 4];
 
     private static Gen<ConflictDecision> GenConflictDecision => Gen.OneOfConst(
-        ConflictDecision.Overwrite, ConflictDecision.Skip, ConflictDecision.Cancel);
+        ConflictDecision.Overwrite, ConflictDecision.OverwriteIfNewer, ConflictDecision.Skip,
+        ConflictDecision.Rename, ConflictDecision.Cancel);
 
     private static Gen<PreviewKind> GenPreviewKind => Gen.OneOfConst(
         PreviewKind.None, PreviewKind.Loading, PreviewKind.Image, PreviewKind.Text, PreviewKind.Binary);
@@ -151,8 +152,17 @@ public class TransitionProperties
             .Select(t => (Msg)new Msg.PreviewLoaded(t.Item1, t.Item2, PreviewKind.Binary, null, [], "timed out", null, TimedOut: true)),
         GenPaneId.Select(p => (Msg)new Msg.RetryPreview(p)),
         GenPaths.Select(paths => (Msg)new Msg.SetCutPending(paths)),
-        Gen.Select(GenJobId, Gen.Int[0, 5]).Select(t => (Msg)new Msg.JobConflictsFound(t.Item1, t.Item2)),
-        Gen.Select(GenJobId, GenConflictDecision).Select(t => (Msg)new Msg.JobConflictResolved(t.Item1, t.Item2)),
+        Gen.Select(GenJobId, Gen.Int[1, 3], Gen.Bool).Select(t => (Msg)new Msg.JobConflictAsked(
+            t.Item1,
+            new ConflictItem(
+                t.Item2, 3, "a.txt", @"C:\a.txt", default, 1, @"D:\a.txt", default, 2,
+                RenameError: t.Item3 ? "refused" : null, AttemptedName: t.Item3 ? "b.txt" : null))),
+        Gen.Select(GenJobId, GenConflictDecision, Gen.Bool)
+            .Select(t => (Msg)new Msg.JobConflictResolved(t.Item1, t.Item2, t.Item3, t.Item2 == ConflictDecision.Rename ? "b.txt" : null)),
+        Gen.Const<Msg>(new Msg.ConflictRenameBegin()),
+        Gen.OneOfConst("", "b.txt").Select(text => (Msg)new Msg.ConflictRenameTextChanged(text)),
+        Gen.Bool.Select(submit => (Msg)new Msg.ConflictRenameEnd(submit)),
+        Gen.Const<Msg>(new Msg.ToggleTaskPanel()),
         GenPath.Select(p => (Msg)new Msg.ExternalDirectoryChanged(p)),
         GenColumnRef.Select(r => (Msg)new Msg.PinFocusedLocation(r)),
         GenColumnRef.Select(r => (Msg)new Msg.PinEntryAtCursor(r)),

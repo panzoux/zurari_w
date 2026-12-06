@@ -59,7 +59,7 @@ ShellEffectExecutor (delete,  │      AppState.Reports (newest first, 10) ─�
 
 ## Status
 
-1253 tests, `scripts/check.ps1` green.
+1280 tests, `scripts/check.ps1` green.
 
 | | Item | Status | Commit |
 |---|---|---|---|
@@ -69,6 +69,10 @@ ShellEffectExecutor (delete,  │      AppState.Reports (newest first, 10) ─�
 | 7d.3 | Shell: delete, purge and drop report; App wiring | `[x]` | `85782bb` |
 | 7d.4 | Controls + App: report window, Shift+L, hints | `[x]` | `85782bb` |
 | 7d.5 | Manual verification (in the user's test folder); roadmap/summary/spec | `[~]` first round fixed `824e4d8`; re-check pending | |
+| 7d.6 | Round 2 bugs: Ctrl+W lower pane gets the whole chain (drives, parents, cursor); `m` says 移動先 | `[x]` | (this commit) |
+| 7d.7 | Report window: the main window's cursor colors - pale blue `#B3D3F2` in the column with the keys, grey `#E0E0E0` in the other; no frame | `[x]` code; hands-on check pending | (this commit) |
+| 7d.8 | Same-name dialog (modal, like the history list), one item at a time (rwf): src / dest date, size, folder; 上書き(O) / 新しければ上書き(N) / スキップ(S) / 改名(R) / キャンセル(C), Shift = this and the rest; rename in its own dialog (複写元名 / 新しい名) | `[x]` code; hands-on check pending | (this commit) |
+| 7d.9 | Bottom task panel replaces the job strip (rwf): running jobs with progress (copy, move, delete), finished ones close by themselves and stay as coloured log lines; Alt+T shows / hides it | `[~]` copy / move done, hands-on check pending; delete's progress line open (see 2026-12-07) | (this commit) |
 
 ---
 
@@ -136,3 +140,46 @@ and `scripts/check.ps1` green; new Msgs go into `GenMsg`; no LINQ.
   Shift+↑↓, unlike the main window: now ← / → switch columns and ↑↓ move in the focused one
   (`Msg.ReportMove`, `Msg.ReportFocus`, `ReportViewState.OnReports`), with a key line at the window's
   bottom.
+- 2026-12-06: second hands-on round by the user (the (4) design below was replaced on 2026-12-07).
+  (1) Ctrl+W at `D:\test` opened the lower pane on that one folder - no drive list or parents to go
+  back to. Now the new pane copies the focused pane's columns up to the focus, cursors included (as `o`
+  does; marks and a Leap filter are not copied), and the cursor's folder opens beside it as usual.
+  (2) `m` into the folder it came from said コピー先が…; the notice now names the operation (移動先 /
+  コピー先), and so does the destination picker's empty notice.
+  (3) Report window: the user meant the main window's cursor - blue on the focused column's row - not
+  only the frame; the grey highlight showed in both columns. Plan (7d.7): the column with the keys
+  shows its cursor row as the main window's focused cursor (`#B3D3F2`, normal text), the other as
+  its weak cursor (`#E0E0E0`) - the same values as `Themes/Generic.xaml`, not new ones; the frame
+  stays. The first mock invented a solid blue with white text and was rejected; the second copies
+  Generic.xaml.
+  (4) Job strip (7d.8), mock shown before the change: キャンセル(C) at the prompt removes the row (the
+  intent is clear; nothing was copied, so there is no report either); same-name items are asked one
+  at a time, as in rwf (`rwf-bin/src/ui/dialog/file_conflict.rs`: Enter = this one, Shift+Enter =
+  the rest): Alt+O / Alt+S answer for this item, Alt+Shift+O / Alt+Shift+S for it and every one after
+  it; 改名(R) types this item's new name in the row (prefilled `name (2).ext`), then the next is asked
+  (the first mock numbered them all at once - rejected); this needs the job engine to ask per item
+  instead of once per job; while a job waits on the prompt, every other file operation in this
+  window is refused
+  with a notice (a third row's キャンセル could not be pressed, and Alt+X had no visible target); only
+  the top finished row shows 閉じる(X) and takes Alt+X.
+- 2026-12-07: third mock, after the user's review of the second. Report window: no frame, only the
+  main window's cursor colours. The same-name question leaves the job strip and becomes a modal
+  dialog, like the history list: having to refuse other file operations while a question waited in
+  the strip showed the strip was the wrong place for questions. The dialog shows each same-name item
+  with both sides' date, size and folder (file info is what the decision rests on) and adds
+  新しければ上書き (rwf's Overwrite if New); in a dialog the plain letters are the keys (O / N / S / R /
+  C, Shift for the rest; nothing behind the dialog takes keys, so Alt is not needed); rename is a
+  second dialog showing 複写元名 and an empty 新しい名 box. The bottom of the window becomes rwf's task
+  panel (`rwf-bin/src/ui/task_panel.rs`): one line per running job rewritten in place with its
+  progress, and, when it ends, a coloured log line (green done, amber done with skips, red failed);
+  finished jobs close by themselves, so 閉じる / Alt+X go; Alt+T (rwf's key) shows and hides it. Open
+  for implementation: delete runs through the shell today, so its progress line needs the shell's
+  progress reported back.
+- 2026-12-07: third mock implemented (user's OK). The job engine asks per item
+  (`Msg.JobConflictAsked` with a `ConflictItem`; `Effect.ResolveJobConflict` carries `ToRest` and
+  `NewName`) and settles the rest without asking; a refused new name comes back with the reason
+  (入力なし / 使えない文字 / 複写元名と同じ / 新しい名で指定したファイル名がコピー先(移動先)に存在します)
+  and the box reopens with what was typed. The dialog takes every key while open (no Alt needed);
+  a click with Shift held answers for the rest too. Finished, failed and cancelled jobs leave the panel
+  at once (a failure also raises a notice); the report is the log line. Sizes use the window's usual
+  format (`3.0 KB`). Still open: delete's progress line (shell-driven), left for 7d.9.

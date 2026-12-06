@@ -190,11 +190,9 @@ public static partial class Transition
             Msg.PasteRequested m => PasteRequested(state, m.At, m.Sources, m.IsMove),
             Msg.JobProgress m =>
                 (JobProgress(state, m.JobId, m.DoneFiles, m.TotalFiles, m.DoneBytes, m.TotalBytes, m.CurrentFile), NoEffects),
-            Msg.JobCompleted m => JobFinished(
-                state, m.JobId, JobStatus.Completed, error: null, m.SkippedFiles, m.AffectedDirs),
+            Msg.JobCompleted m => JobFinished(state, m.JobId, m.AffectedDirs),
             Msg.JobFailed m => (JobFailed(state, m.JobId, m.Error), NoEffects),
-            Msg.JobCancelled m => JobFinished(
-                state, m.JobId, JobStatus.Cancelled, error: null, skippedFiles: null, m.AffectedDirs),
+            Msg.JobCancelled m => JobFinished(state, m.JobId, m.AffectedDirs),
             Msg.JobCancelRequested m => JobCancelRequested(state, m.JobId),
             Msg.JobDismissed m => (JobDismissed(state, m.JobId), NoEffects),
             Msg.PreviewLoaded m =>
@@ -202,8 +200,13 @@ public static partial class Transition
             Msg.PreviewFailed m => (PreviewFailed(state, m.Pane, m.Generation, m.Error), NoEffects),
             Msg.PreviewCapacityLoaded m => (PreviewCapacityLoaded(state, m.Pane, m.Generation, m.Capacity), NoEffects),
             Msg.SetCutPending m => (state with { CutPending = m.Paths }, NoEffects),
-            Msg.JobConflictsFound m => (JobConflictsFound(state, m.JobId, m.ConflictCount), NoEffects),
-            Msg.JobConflictResolved m => JobConflictResolved(state, m.JobId, m.Decision),
+            Msg.JobConflictAsked m => (JobConflictAsked(state, m.JobId, m.Item), NoEffects),
+            Msg.JobConflictResolved m => JobConflictResolved(state, m.JobId, m.Decision, m.ToRest, m.NewName),
+            Msg.ConflictRenameBegin => (ConflictRenameBegin(state), NoEffects),
+            Msg.ConflictRenameTextChanged m => (state.ConflictRename is { } typing
+                ? state with { ConflictRename = typing with { Text = m.Text } } : state, NoEffects),
+            Msg.ConflictRenameEnd m => ConflictRenameEnd(state, m.Submit),
+            Msg.ToggleTaskPanel => (state with { TaskPanelHidden = !state.TaskPanelHidden }, NoEffects),
             Msg.ExternalDirectoryChanged m => ExternalDirectoryChanged(state, m.Path),
             Msg.PinFocusedLocation m => PinFocusedLocation(state, m.At),
             Msg.PinEntryAtCursor m => PinEntryAtCursor(state, m.At),
@@ -1463,6 +1466,10 @@ public static partial class Transition
         return state with { Jobs = state.Jobs.SetItem(index, updated) };
     }
 
+    /// <summary>
+    /// A failed job leaves the task panel like any finished one; its report (when anything was
+    /// tried) is the red log line, and the red notice line says why it stopped.
+    /// </summary>
     private static AppState JobFailed(AppState state, int jobId, string error)
     {
         var index = FindJobIndex(state.Jobs, jobId);
@@ -1471,22 +1478,20 @@ public static partial class Transition
             return state;
         }
 
-        var updated = state.Jobs[index] with { Status = JobStatus.Failed, Error = error, CurrentFile = null };
-        return state with { Jobs = state.Jobs.SetItem(index, updated) };
+        var job = state.Jobs[index];
+        var what = job.Kind == JobKind.Move ? "移動" : "コピー";
+        return state with { Jobs = state.Jobs.RemoveAt(index), Notice = $"{what}できませんでした: {error}" };
     }
 
     /// <summary>
     /// Shared handling for <see cref="Msg.JobCompleted"/> and <see cref="Msg.JobCancelled"/>: both
     /// finish a job and refresh every column matching <paramref name="affectedDirs"/>, following
-    /// the same re-read mechanism as <see cref="ShellOpCompleted"/>. A job that completed cleanly
-    /// (<see cref="JobStatus.Completed"/> with no skipped files) carries no information the user
-    /// needs to review, so it is removed from <see cref="AppState.Jobs"/> immediately instead of
-    /// lingering until <see cref="Msg.JobDismissed"/> - the strip then clears itself. Completed-
-    /// with-skips, Failed, and Cancelled jobs stay put (they carry information the user may want to
-    /// see) until explicitly dismissed.
+    /// the same re-read mechanism as <see cref="ShellOpCompleted"/>. A finished job leaves
+    /// <see cref="AppState.Jobs"/> at once (7d, after rwf's task panel): what it did stays on screen as
+    /// its report's log line, so there is nothing to close by hand.
     /// </summary>
     private static (AppState, IReadOnlyList<Effect>) JobFinished(
-        AppState state, int jobId, JobStatus status, string? error, int? skippedFiles, ImmutableArray<string> affectedDirs)
+        AppState state, int jobId, ImmutableArray<string> affectedDirs)
     {
         var index = FindJobIndex(state.Jobs, jobId);
         if (index < 0)
@@ -1494,19 +1499,7 @@ public static partial class Transition
             return (state, NoEffects);
         }
 
-        var job = state.Jobs[index];
-        var effectiveSkippedFiles = skippedFiles ?? job.SkippedFiles;
-        var jobs = status == JobStatus.Completed && effectiveSkippedFiles == 0
-            ? state.Jobs.RemoveAt(index)
-            : state.Jobs.SetItem(index, job with
-            {
-                Status = status,
-                CurrentFile = null,
-                DoneFiles = status == JobStatus.Completed ? job.TotalFiles : job.DoneFiles,
-                SkippedFiles = effectiveSkippedFiles,
-                Error = error,
-            });
-        var stateWithJob = state with { Jobs = jobs };
+        var stateWithJob = state with { Jobs = state.Jobs.RemoveAt(index) };
 
         return RereadWhere(stateWithJob, (_, c) => IsAffectedDirectory(c.Location, affectedDirs));
     }
@@ -1545,7 +1538,7 @@ public static partial class Transition
         return state with { Jobs = state.Jobs.RemoveAt(index) };
     }
 
-    private static AppState JobConflictsFound(AppState state, int jobId, int conflictCount)
+    private static AppState JobConflictAsked(AppState state, int jobId, ConflictItem item)
     {
         var index = FindJobIndex(state.Jobs, jobId);
         if (index < 0)
@@ -1554,17 +1547,25 @@ public static partial class Transition
         }
 
         var job = state.Jobs[index];
-        if (job.Status is not (JobStatus.Queued or JobStatus.Running))
+        if (job.Status is not (JobStatus.Queued or JobStatus.Running or JobStatus.WaitingConflict))
         {
             return state;
         }
 
-        var updated = job with { Status = JobStatus.WaitingConflict, ConflictCount = conflictCount };
-        return state with { Jobs = state.Jobs.SetItem(index, updated) };
+        var asked = state with
+        {
+            Jobs = state.Jobs.SetItem(index, job with { Status = JobStatus.WaitingConflict, Conflict = item }),
+        };
+
+        // A refused name comes back with the reason: the box reopens with what was typed (when this
+        // job is the one the dialog shows; another asking first keeps the dialog).
+        return item.RenameError is not null && asked.AskingJob?.JobId == jobId
+            ? asked with { ConflictRename = new ConflictRenameState(jobId, item.AttemptedName ?? string.Empty) }
+            : asked;
     }
 
     private static (AppState, IReadOnlyList<Effect>) JobConflictResolved(
-        AppState state, int jobId, ConflictDecision decision)
+        AppState state, int jobId, ConflictDecision decision, bool toRest, string? newName)
     {
         var index = FindJobIndex(state.Jobs, jobId);
         if (index < 0)
@@ -1573,14 +1574,39 @@ public static partial class Transition
         }
 
         var job = state.Jobs[index];
-        if (job.Status != JobStatus.WaitingConflict)
+        if (job.Status != JobStatus.WaitingConflict
+            || (decision == ConflictDecision.Rename && (toRest || string.IsNullOrWhiteSpace(newName))))
         {
             return (state, NoEffects);
         }
 
-        var updated = job with { Status = JobStatus.Running };
-        var newState = state with { Jobs = state.Jobs.SetItem(index, updated) };
-        return (newState, [new Effect.ResolveJobConflict(jobId, decision)]);
+        var updated = job with { Status = JobStatus.Running, Conflict = null };
+        var newState = state with { Jobs = state.Jobs.SetItem(index, updated), ConflictRename = null };
+        var name = decision == ConflictDecision.Rename ? newName!.Trim() : null;
+        return (newState, [new Effect.ResolveJobConflict(jobId, decision, toRest, name)]);
+    }
+
+    private static AppState ConflictRenameBegin(AppState state) =>
+        state.ConflictRename is null && state.AskingJob is { } asking
+            ? state with { ConflictRename = new ConflictRenameState(asking.JobId, string.Empty) }
+            : state;
+
+    private static (AppState, IReadOnlyList<Effect>) ConflictRenameEnd(AppState state, bool submit)
+    {
+        if (state.ConflictRename is not { } typing)
+        {
+            return (state, NoEffects);
+        }
+
+        if (!submit)
+        {
+            return (state with { ConflictRename = null }, NoEffects);
+        }
+
+        // Nothing typed: Enter does nothing, the box stays.
+        return string.IsNullOrWhiteSpace(typing.Text)
+            ? (state, NoEffects)
+            : JobConflictResolved(state, typing.JobId, ConflictDecision.Rename, toRest: false, typing.Text);
     }
 
     /// <summary>

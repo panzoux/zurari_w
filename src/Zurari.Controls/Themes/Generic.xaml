@@ -142,7 +142,7 @@
                                                  columns behind the focused one still show where the cursor
                                                  was left, Finder-style. -->
                                             <Trigger Property="IsSelected" Value="True">
-                                                <Setter Property="Background" Value="#FFE0E0E0" />
+                                                <Setter Property="Background" Value="{x:Static local:CursorBrushes.Weak}" />
                                             </Trigger>
                                             <!-- Live rubber-band drag preview (R2): IsRubberBandHover is
                                                  set directly on the container (not inherited) by ColumnView
@@ -170,7 +170,7 @@
                                                  Drop/every update. Reads as the strong selection blue so the
                                                  receiving directory looks exactly like a selected row. -->
                                             <Trigger Property="local:ColumnView.IsDropTargetRow" Value="True">
-                                                <Setter Property="Background" Value="#FFB3D3F2" />
+                                                <Setter Property="Background" Value="{x:Static local:CursorBrushes.Strong}" />
                                             </Trigger>
                                             <!-- Strong highlight only in the focused column. IsColumnFocused
                                                  is an inheritable attached property set once on the owning
@@ -183,7 +183,7 @@
                                                     <Condition Property="IsSelected" Value="True" />
                                                     <Condition Property="local:ColumnView.IsColumnFocused" Value="True" />
                                                 </MultiTrigger.Conditions>
-                                                <Setter Property="Background" Value="#FFB3D3F2" />
+                                                <Setter Property="Background" Value="{x:Static local:CursorBrushes.Strong}" />
                                             </MultiTrigger>
                                         </Style.Triggers>
                                     </Style>

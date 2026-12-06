@@ -48,16 +48,9 @@ internal static class KeyMap
     {
         ArgumentNullException.ThrowIfNull(state);
 
-        // The job strip's buttons answer to Alt + their underlined letter (the Windows accelerator
-        // convention), so no plain key loses its meaning while a job waits.
-        if (WaitingJob(state) is { } waiting && ResolveConflictKey(key, modifiers, waiting.JobId) is { } answer)
-        {
-            return answer;
-        }
-
         return (key, modifiers) switch
         {
-            (Key.X, ModifierKeys.Alt) when FinishedJob(state) is { } finished => new Msg.JobDismissed(finished.JobId),
+            (Key.T, ModifierKeys.Alt) => new Msg.ToggleTaskPanel(),
             (Key.S, ModifierKeys.None) => new Msg.EnterSortMode(),
             (Key.OemPeriod, ModifierKeys.Control | ModifierKeys.Shift) => new Msg.ToggleHiddenFiles(),
             (Key.W, ModifierKeys.Control) => new Msg.ToggleSplit(),
@@ -97,46 +90,38 @@ internal static class KeyMap
     private const int PickerPage = 10;
 
     /// <summary>
-    /// The conflict prompt's keys - Alt + the underlined letter of the job strip's 上書き(O) /
-    /// スキップ(S) / 中止(C) buttons - or <c>null</c> for any other key, which then means what it always does.
+    /// The same-name dialog's keys while it shows its buttons, or <c>null</c> (the key does nothing:
+    /// the dialog is modal). The underlined letters, plain or with Alt - O 上書き, N 新しければ上書き,
+    /// S スキップ, R 改名, C or Esc キャンセル; Shift with O / N / S answers for this item and every one
+    /// after it (rwf's Shift+Enter).
     /// </summary>
-    public static Msg? ResolveConflictKey(Key key, ModifierKeys modifiers, int jobId) => (key, modifiers) switch
+    public static Msg? ResolveConflictDialogKey(Key key, ModifierKeys modifiers, int jobId)
     {
-        (Key.O, ModifierKeys.Alt) => new Msg.JobConflictResolved(jobId, ConflictDecision.Overwrite),
-        (Key.S, ModifierKeys.Alt) => new Msg.JobConflictResolved(jobId, ConflictDecision.Skip),
-        (Key.C, ModifierKeys.Alt) => new Msg.JobConflictResolved(jobId, ConflictDecision.Cancel),
-        _ => null,
-    };
-
-    /// <summary>The first job waiting on the conflict prompt, or <c>null</c>.</summary>
-    private static Job? WaitingJob(AppState state) =>
-        state.Jobs.IsDefaultOrEmpty || !NothingElseOpen(state) ? null : FindJob(state, job => job.Status == JobStatus.WaitingConflict);
-
-    /// <summary>The first finished job still on the strip - what <c>x</c> closes - or <c>null</c>.</summary>
-    private static Job? FinishedJob(AppState state) =>
-        state.Jobs.IsDefaultOrEmpty || !NothingElseOpen(state)
-            ? null
-            : FindJob(state, job => job.Status is JobStatus.Completed or JobStatus.Failed or JobStatus.Cancelled);
-
-    /// <summary>
-    /// No window, bar or mode of its own is taking keys - one job key at a time, from the main window.
-    /// </summary>
-    private static bool NothingElseOpen(AppState state) =>
-        state.InputMode == Core.InputMode.Normal && state.ReportView is null && state.Picker is null
-        && state.Address is null && state.Rename is null;
-
-    private static Job? FindJob(AppState state, Predicate<Job> match)
-    {
-        foreach (var job in state.Jobs)
+        var plain = modifiers & ~ModifierKeys.Alt;
+        var toRest = plain == ModifierKeys.Shift;
+        if (plain is not (ModifierKeys.None or ModifierKeys.Shift))
         {
-            if (match(job))
-            {
-                return job;
-            }
+            return null;
         }
 
-        return null;
+        return key switch
+        {
+            Key.O => new Msg.JobConflictResolved(jobId, ConflictDecision.Overwrite, toRest),
+            Key.N => new Msg.JobConflictResolved(jobId, ConflictDecision.OverwriteIfNewer, toRest),
+            Key.S => new Msg.JobConflictResolved(jobId, ConflictDecision.Skip, toRest),
+            Key.R when !toRest => new Msg.ConflictRenameBegin(),
+            Key.C or Key.Escape when !toRest => new Msg.JobConflictResolved(jobId, ConflictDecision.Cancel),
+            _ => null,
+        };
     }
+
+    /// <summary>The 改名 box's own keys - Enter decides, Esc goes back to the buttons - or <c>null</c> for the box.</summary>
+    public static Msg? ResolveConflictRenameKey(Key key, ModifierKeys modifiers) => (key, modifiers) switch
+    {
+        (Key.Enter, ModifierKeys.None) => new Msg.ConflictRenameEnd(Submit: true),
+        (Key.Escape, ModifierKeys.None) => new Msg.ConflictRenameEnd(Submit: false),
+        _ => null,
+    };
 
     /// <summary>
     /// The message for a key the report window owns (7d), or <c>null</c>. Its two columns work like the

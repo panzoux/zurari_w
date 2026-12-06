@@ -1481,45 +1481,19 @@ public class TransitionTests
         Assert.Empty(effects);
     }
 
-    [Fact]
-    public void JobCompleted_marks_job_completed_and_fills_done_from_total()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void JobCompleted_removes_the_job_the_task_panel_log_tells_what_happened(int skipped)
     {
+        // 7d: a finished job leaves the panel's job rows; its report is the log line.
         var job = new Job(1, JobKind.Copy, [@"C:\src\a.txt"], @"C:\dest", Status: JobStatus.Running, TotalFiles: 3, CurrentFile: "a.txt");
         var state = AppState.Initial with { Jobs = [job] };
 
-        var (next, effects) = Transition.Apply(state, new Msg.JobCompleted(1, SkippedFiles: 1, AffectedDirs: []));
-
-        var updated = Assert.Single(next.Jobs);
-        Assert.Equal(JobStatus.Completed, updated.Status);
-        Assert.Equal(3, updated.DoneFiles);
-        Assert.Null(updated.CurrentFile);
-        Assert.Equal(1, updated.SkippedFiles);
-        Assert.Empty(effects);
-    }
-
-    [Fact]
-    public void JobCompleted_without_skips_removes_the_job_so_the_strip_auto_clears()
-    {
-        var job = new Job(1, JobKind.Copy, [@"C:\src\a.txt"], @"C:\dest", Status: JobStatus.Running, TotalFiles: 3, CurrentFile: "a.txt");
-        var state = AppState.Initial with { Jobs = [job] };
-
-        var (next, effects) = Transition.Apply(state, new Msg.JobCompleted(1, SkippedFiles: 0, AffectedDirs: []));
+        var (next, effects) = Transition.Apply(state, new Msg.JobCompleted(1, SkippedFiles: skipped, AffectedDirs: []));
 
         Assert.Empty(next.Jobs);
         Assert.Empty(effects);
-    }
-
-    [Fact]
-    public void JobCompleted_with_skips_keeps_the_job_until_dismissed()
-    {
-        var job = new Job(1, JobKind.Copy, [@"C:\src\a.txt"], @"C:\dest", Status: JobStatus.Running, TotalFiles: 3, CurrentFile: "a.txt");
-        var state = AppState.Initial with { Jobs = [job] };
-
-        var (next, _) = Transition.Apply(state, new Msg.JobCompleted(1, SkippedFiles: 1, AffectedDirs: []));
-
-        var updated = Assert.Single(next.Jobs);
-        Assert.Equal(JobStatus.Completed, updated.Status);
-        Assert.Equal(1, updated.SkippedFiles);
     }
 
     [Fact]
@@ -1552,18 +1526,18 @@ public class TransitionTests
         Assert.Empty(effects);
     }
 
-    [Fact]
-    public void JobFailed_marks_job_failed_with_error()
+    [Theory]
+    [InlineData(JobKind.Copy, "コピーできませんでした: disk full")]
+    [InlineData(JobKind.Move, "移動できませんでした: disk full")]
+    public void JobFailed_removes_the_job_and_says_why(JobKind kind, string notice)
     {
-        var job = new Job(1, JobKind.Copy, [@"C:\src\a.txt"], @"C:\dest", Status: JobStatus.Running, CurrentFile: "a.txt");
+        var job = new Job(1, kind, [@"C:\src\a.txt"], @"C:\dest", Status: JobStatus.Running, CurrentFile: "a.txt");
         var state = AppState.Initial with { Jobs = [job] };
 
         var (next, effects) = Transition.Apply(state, new Msg.JobFailed(1, "disk full"));
 
-        var updated = Assert.Single(next.Jobs);
-        Assert.Equal(JobStatus.Failed, updated.Status);
-        Assert.Equal("disk full", updated.Error);
-        Assert.Null(updated.CurrentFile);
+        Assert.Empty(next.Jobs);
+        Assert.Equal(notice, next.Notice);
         Assert.Empty(effects);
     }
 
@@ -1579,17 +1553,14 @@ public class TransitionTests
     }
 
     [Fact]
-    public void JobCancelled_marks_job_cancelled_and_refreshes_affected_dirs()
+    public void JobCancelled_removes_the_job_and_refreshes_affected_dirs()
     {
         var job = new Job(1, JobKind.Copy, [@"C:\src\a.txt"], @"C:\dest", Status: JobStatus.Running, DoneFiles: 1, CurrentFile: "a.txt");
         var state = StateWithColumns(new Column(new Location.RealDirectory(@"C:\dest"), [Dir], Cursor: 0, Load: LoadState.Loaded)) with { Jobs = [job] };
 
         var (next, effects) = Transition.Apply(state, new Msg.JobCancelled(1, [@"C:\dest"]));
 
-        var updated = Assert.Single(next.Jobs);
-        Assert.Equal(JobStatus.Cancelled, updated.Status);
-        Assert.Equal(1, updated.DoneFiles); // partial progress preserved, not forced to TotalFiles
-        Assert.Null(updated.CurrentFile);
+        Assert.Empty(next.Jobs);
         Assert.Equal(LoadState.Loading, next.Focused.Columns[0].Load);
         Assert.Single(effects);
     }
@@ -1686,47 +1657,135 @@ public class TransitionTests
         Assert.Empty(effects);
     }
 
+    private static ConflictItem Asked(int index = 1, string? error = null, string? attempted = null) => new(
+        index, 3, "a.txt", @"C:\src\a.txt", new DateTime(2026, 11, 28, 9, 15, 0), 3000,
+        @"C:\dest\a.txt", new DateTime(2026, 12, 1, 10, 2, 0), 4000, RenameError: error, AttemptedName: attempted);
+
     [Theory]
     [InlineData(JobStatus.Queued)]
     [InlineData(JobStatus.Running)]
-    public void JobConflictsFound_moves_queued_or_running_job_to_WaitingConflict(JobStatus status)
+    [InlineData(JobStatus.WaitingConflict)]
+    public void JobConflictAsked_puts_the_item_on_the_job_and_makes_it_the_asking_one(JobStatus status)
     {
         var job = new Job(1, JobKind.Copy, [@"C:\src\a.txt"], @"C:\dest", Status: status);
         var state = AppState.Initial with { Jobs = [job] };
 
-        var (next, effects) = Transition.Apply(state, new Msg.JobConflictsFound(1, 3));
+        var (next, effects) = Transition.Apply(state, new Msg.JobConflictAsked(1, Asked(2)));
 
         var updated = Assert.Single(next.Jobs);
         Assert.Equal(JobStatus.WaitingConflict, updated.Status);
-        Assert.Equal(3, updated.ConflictCount);
+        Assert.Equal(2, updated.Conflict!.Index);
+        Assert.Same(next.Jobs[0], next.AskingJob);
+        Assert.Null(next.ConflictRename);
         Assert.Empty(effects);
     }
 
     [Theory]
-    [InlineData(JobStatus.WaitingConflict)]
     [InlineData(JobStatus.Completed)]
     [InlineData(JobStatus.Failed)]
     [InlineData(JobStatus.Cancelled)]
-    public void JobConflictsFound_is_a_no_op_for_jobs_not_queued_or_running(JobStatus status)
+    public void JobConflictAsked_is_a_no_op_for_a_job_that_has_ended(JobStatus status)
     {
         var job = new Job(1, JobKind.Copy, [@"C:\src\a.txt"], @"C:\dest", Status: status);
         var state = AppState.Initial with { Jobs = [job] };
 
-        var (next, effects) = Transition.Apply(state, new Msg.JobConflictsFound(1, 3));
+        var (next, effects) = Transition.Apply(state, new Msg.JobConflictAsked(1, Asked()));
 
         Assert.Equal(state, next);
         Assert.Empty(effects);
     }
 
     [Fact]
-    public void JobConflictsFound_with_unknown_JobId_is_ignored()
+    public void JobConflictAsked_with_unknown_JobId_is_ignored()
     {
         var state = AppState.Initial;
 
-        var (next, effects) = Transition.Apply(state, new Msg.JobConflictsFound(1, 3));
+        var (next, effects) = Transition.Apply(state, new Msg.JobConflictAsked(1, Asked()));
 
         Assert.Equal(state, next);
         Assert.Empty(effects);
+    }
+
+    [Fact]
+    public void A_refused_new_name_reopens_the_box_with_what_was_typed()
+    {
+        var job = new Job(1, JobKind.Copy, [@"C:\src\a.txt"], @"C:\dest", Status: JobStatus.Running);
+        var state = AppState.Initial with { Jobs = [job] };
+
+        var (next, _) = Transition.Apply(
+            state, new Msg.JobConflictAsked(1, Asked(error: "新しい名で指定したファイル名がコピー先に存在します", attempted: "b.txt")));
+
+        Assert.Equal(new ConflictRenameState(1, "b.txt"), next.ConflictRename);
+    }
+
+    [Fact]
+    public void Rename_opens_the_box_takes_typing_and_Enter_sends_the_trimmed_name()
+    {
+        var job = new Job(1, JobKind.Copy, [@"C:\src\a.txt"], @"C:\dest", Status: JobStatus.WaitingConflict, Conflict: Asked());
+        var state = AppState.Initial with { Jobs = [job] };
+
+        var (opened, _) = Transition.Apply(state, new Msg.ConflictRenameBegin());
+        Assert.Equal(new ConflictRenameState(1, string.Empty), opened.ConflictRename);
+
+        var (empty, none) = Transition.Apply(opened, new Msg.ConflictRenameEnd(Submit: true));
+        Assert.Equal(opened, empty);
+        Assert.Empty(none);
+
+        var (typed, _) = Transition.Apply(opened, new Msg.ConflictRenameTextChanged(" a (2).txt "));
+        var (sent, effects) = Transition.Apply(typed, new Msg.ConflictRenameEnd(Submit: true));
+
+        Assert.Null(sent.ConflictRename);
+        Assert.Equal(JobStatus.Running, sent.Jobs[0].Status);
+        Assert.Null(sent.Jobs[0].Conflict);
+        var effect = Assert.IsType<Effect.ResolveJobConflict>(Assert.Single(effects));
+        Assert.Equal(new Effect.ResolveJobConflict(1, ConflictDecision.Rename, false, "a (2).txt"), effect);
+    }
+
+    [Fact]
+    public void Esc_in_the_rename_box_goes_back_to_the_question()
+    {
+        var job = new Job(1, JobKind.Copy, [@"C:\src\a.txt"], @"C:\dest", Status: JobStatus.WaitingConflict, Conflict: Asked());
+        var state = AppState.Initial with { Jobs = [job], ConflictRename = new ConflictRenameState(1, "x") };
+
+        var (next, effects) = Transition.Apply(state, new Msg.ConflictRenameEnd(Submit: false));
+
+        Assert.Null(next.ConflictRename);
+        Assert.Equal(JobStatus.WaitingConflict, next.Jobs[0].Status);
+        Assert.Empty(effects);
+    }
+
+    [Theory]
+    [InlineData(ConflictDecision.Overwrite)]
+    [InlineData(ConflictDecision.OverwriteIfNewer)]
+    [InlineData(ConflictDecision.Skip)]
+    public void An_answer_for_the_rest_is_passed_on(ConflictDecision decision)
+    {
+        var job = new Job(1, JobKind.Move, [@"C:\src\a.txt"], @"C:\dest", Status: JobStatus.WaitingConflict, Conflict: Asked());
+        var state = AppState.Initial with { Jobs = [job] };
+
+        var (_, effects) = Transition.Apply(state, new Msg.JobConflictResolved(1, decision, ToRest: true));
+
+        Assert.Equal(new Effect.ResolveJobConflict(1, decision, true, null), Assert.Single(effects));
+    }
+
+    [Fact]
+    public void Rename_without_a_name_or_for_the_rest_is_refused()
+    {
+        var job = new Job(1, JobKind.Copy, [@"C:\src\a.txt"], @"C:\dest", Status: JobStatus.WaitingConflict, Conflict: Asked());
+        var state = AppState.Initial with { Jobs = [job] };
+
+        Assert.Empty(Transition.Apply(state, new Msg.JobConflictResolved(1, ConflictDecision.Rename, NewName: " ")).Effects);
+        Assert.Empty(Transition.Apply(state, new Msg.JobConflictResolved(1, ConflictDecision.Rename, ToRest: true, NewName: "b")).Effects);
+    }
+
+    [Fact]
+    public void ToggleTaskPanel_hides_and_shows_the_panel()
+    {
+        var (hidden, _) = Transition.Apply(AppState.Initial, new Msg.ToggleTaskPanel());
+        var (shown, _) = Transition.Apply(hidden, new Msg.ToggleTaskPanel());
+
+        Assert.True(hidden.TaskPanelHidden);
+        Assert.False(shown.TaskPanelHidden);
     }
 
     [Theory]
@@ -1736,7 +1795,7 @@ public class TransitionTests
     public void JobConflictResolved_moves_WaitingConflict_job_back_to_Running_and_emits_ResolveJobConflict(
         ConflictDecision decision)
     {
-        var job = new Job(1, JobKind.Copy, [@"C:\src\a.txt"], @"C:\dest", Status: JobStatus.WaitingConflict, ConflictCount: 2);
+        var job = new Job(1, JobKind.Copy, [@"C:\src\a.txt"], @"C:\dest", Status: JobStatus.WaitingConflict, Conflict: Asked());
         var state = AppState.Initial with { Jobs = [job] };
 
         var (next, effects) = Transition.Apply(state, new Msg.JobConflictResolved(1, decision));

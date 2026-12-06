@@ -946,14 +946,19 @@ public sealed partial class MainWindow : Window, IDisposable
             Dispatch(new Msg.DismissNotice());
         }
 
+        // The same-name dialog is modal: while a job asks, its keys come first and nothing else runs.
+        if (OnConflictPreviewKey(e))
+        {
+            return;
+        }
+
         // Tab is WPF's own focus navigation unless it is taken here, before the tunnelling event gets
         // to it. Claimed only when the map has a message for it (i.e. while split), so a single pane
         // keeps WPF's behaviour. FocusPane also closes sort mode, so this runs ahead of the sort check.
-        // The job strip's keys (Alt+O / Alt+S / Alt+C at a conflict, Alt+X to close a finished job) are
-        // taken here too, before the column list or WPF's own Alt handling can see them.
+        // Alt+T (the task panel) is taken here too, before WPF's own Alt handling can see it.
         if (!IsEditingText()
             && KeyMap.ResolveNormal(EffectiveKey(e), Keyboard.Modifiers, loop.State)
-                is { } early and (Msg.FocusPane or Msg.JobConflictResolved or Msg.JobDismissed))
+                is { } early and (Msg.FocusPane or Msg.ToggleTaskPanel))
         {
             Dispatch(early);
             e.Handled = true;
@@ -1247,41 +1252,12 @@ public sealed partial class MainWindow : Window, IDisposable
         }
     }
 
-    /// <summary>Job strip "キャンセル" button: dispatches <see cref="Msg.JobCancelRequested"/> for the row's job.</summary>
+    /// <summary>Task panel "中止" button: dispatches <see cref="Msg.JobCancelRequested"/> for the row's job.</summary>
     private void OnJobCancelClicked(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).DataContext is JobRowVm vm)
         {
             Dispatch(new Msg.JobCancelRequested(vm.JobId));
-        }
-    }
-
-    /// <summary>Job strip "×" button: dispatches <see cref="Msg.JobDismissed"/> for the row's job.</summary>
-    private void OnJobDismissClicked(object sender, RoutedEventArgs e)
-    {
-        if (((FrameworkElement)sender).DataContext is JobRowVm vm)
-        {
-            Dispatch(new Msg.JobDismissed(vm.JobId));
-        }
-    }
-
-    /// <summary>Job strip "上書き" button (conflict prompt): resolves with <see cref="ConflictDecision.Overwrite"/>.</summary>
-    private void OnJobOverwriteClicked(object sender, RoutedEventArgs e) =>
-        DispatchConflictDecision(sender, ConflictDecision.Overwrite);
-
-    /// <summary>Job strip "スキップ" button (conflict prompt): resolves with <see cref="ConflictDecision.Skip"/>.</summary>
-    private void OnJobSkipConflictClicked(object sender, RoutedEventArgs e) =>
-        DispatchConflictDecision(sender, ConflictDecision.Skip);
-
-    /// <summary>Job strip "中止" button (conflict prompt): resolves with <see cref="ConflictDecision.Cancel"/>.</summary>
-    private void OnJobCancelConflictClicked(object sender, RoutedEventArgs e) =>
-        DispatchConflictDecision(sender, ConflictDecision.Cancel);
-
-    private void DispatchConflictDecision(object sender, ConflictDecision decision)
-    {
-        if (((FrameworkElement)sender).DataContext is JobRowVm vm)
-        {
-            Dispatch(new Msg.JobConflictResolved(vm.JobId, decision));
         }
     }
 
@@ -1327,6 +1303,8 @@ public sealed partial class MainWindow : Window, IDisposable
         RenderModeBar(state);
         RenderPicker(state);
         RenderReport(state);
+        RenderTaskPanel(state);
+        RenderConflict(state);
 
         // Keyboard focus follows the focused pane. By row, not by pane id: a swap keeps the focused
         // row, and the row already has the keyboard.

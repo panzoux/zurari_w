@@ -98,10 +98,43 @@ public class SplitTests
         Assert.Equal(new PaneId(1), next.Panes[1].Id);
         Assert.Equal(2, next.NextPaneId);
         Assert.Equal(new Location.RealDirectory(@"C:\a"), next.Panes[1].Columns[0].Location);
-        Assert.Equal(LoadState.Loading, next.Panes[1].Columns[0].Load);
-        var read = Assert.Single(TestEffects.Of<Effect.ReadDirectory>(effects));
-        Assert.Equal(new ColumnRef(new PaneId(1), 0), read.At);
+        Assert.Equal(LoadState.Loaded, next.Panes[1].Columns[0].Load);
+        Assert.Empty(TestEffects.Of<Effect.ReadDirectory>(effects));
         Assert.Empty(next.CheckInvariants());
+    }
+
+    [Fact]
+    public void Opening_copies_the_chain_up_to_the_focus_with_its_cursors_so_the_parents_and_drives_are_there()
+    {
+        var drives = new Column(
+            Location.Drives.Instance, [new Entry(@"D:\", EntryKind.Drive)], Cursor: 0, Load: LoadState.Loaded);
+        var root = new Column(
+            new Location.RealDirectory(@"D:\"), [new Entry("test", EntryKind.Directory)], Cursor: 0, Load: LoadState.Loaded);
+        var test = new Column(
+            new Location.RealDirectory(@"D:\test"),
+            [new Entry("x", EntryKind.Directory), new Entry("a", EntryKind.Directory)],
+            Cursor: 1,
+            Load: LoadState.Loaded);
+        var inside = new Column(new Location.RealDirectory(@"D:\test\a"), [], Cursor: -1, Load: LoadState.Loading);
+        var state = AppState.SinglePane([drives, root, test, inside], focusedColumn: 2);
+
+        var (next, effects) = Transition.Apply(state, new Msg.ToggleSplit());
+
+        // Drive list, D:\, D:\test with the cursor on a - and a's own column opened beside it, as the
+        // cursor on a folder always does.
+        var lower = next.Panes[1];
+        Assert.Equal(Location.Drives.Instance, lower.Columns[0].Location);
+        Assert.Equal(new Location.RealDirectory(@"D:\"), lower.Columns[1].Location);
+        Assert.Equal(new Location.RealDirectory(@"D:\test"), lower.Columns[2].Location);
+        Assert.Equal(2, lower.FocusedColumn);
+        Assert.Equal("a", lower.Columns[2].Entries[lower.Columns[2].Cursor].Name);
+        Assert.Equal(new Location.RealDirectory(@"D:\test\a"), lower.Columns[^1].Location);
+        Assert.Empty(next.CheckInvariants());
+
+        // A column still loading is read again for the new pane.
+        var (deeper, reads) = Transition.Apply(state.WithFocused(p => p with { FocusedColumn = 3 }), new Msg.ToggleSplit());
+        Assert.Equal(4, deeper.Panes[1].Columns.Length);
+        Assert.Contains(new ColumnRef(new PaneId(1), 3), TestEffects.Of<Effect.ReadDirectory>(reads).ConvertAll(r => r.At));
     }
 
     [Fact]
@@ -169,7 +202,10 @@ public class SplitTests
     [Fact]
     public void Closing_with_nothing_loading_cancels_nothing()
     {
-        var (_, effects) = Transition.Apply(Split(), new Msg.ToggleSplit());
+        // An empty folder: no cursor, so neither pane has a preview to load.
+        var split = Transition.Apply(AppState.SinglePane([Files(@"C:\empty")]), new Msg.ToggleSplit()).State;
+
+        var (_, effects) = Transition.Apply(split, new Msg.ToggleSplit());
 
         Assert.Empty(TestEffects.Of<Effect.CancelPreview>(effects));
     }
@@ -468,6 +504,20 @@ public class SplitTests
         var (_, effects) = Transition.Apply(state, new Msg.CopyToOtherPane(IsMove: false));
 
         Assert.Equal([@"C:\src\sub"], Assert.Single(TestEffects.Of<Effect.RunFileJob>(effects)).Sources);
+    }
+
+    [Theory]
+    [InlineData(false, "コピー先が元と同じフォルダーです")]
+    [InlineData(true, "移動先が元と同じフォルダーです")]
+    public void Into_the_folder_it_is_already_in_is_refused_in_the_operations_own_words(bool isMove, string notice)
+    {
+        // Both panes on C:\src, the other's cursor on a file: the destination is C:\src itself.
+        var state = SplitWith(Mixed(@"C:\src", cursor: 1), Mixed(@"C:\src", cursor: 1));
+
+        var (next, effects) = Transition.Apply(state, new Msg.CopyToOtherPane(isMove));
+
+        Assert.Empty(TestEffects.Of<Effect.RunFileJob>(effects));
+        Assert.Equal(notice, next.Notice);
     }
 
     [Fact]

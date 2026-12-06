@@ -46,6 +46,15 @@ public class OperationReportViewTests
         Assert.Equal(1, view.SelectedRow);
         Assert.False(view.RowsFocused);
 
+        // The cursor looks like a column's: strong where the keys are, weak in the other list.
+        Assert.Same(CursorBrushes.Strong, view.RowBackground(reports: true, 0));
+        Assert.Same(CursorBrushes.Weak, view.RowBackground(reports: false, 1));
+        Assert.Same(System.Windows.Media.Brushes.Transparent, view.RowBackground(reports: false, 0));
+
+        view.Show("移動 レポート", string.Empty, Reports, 0, Rows, 1, string.Empty, rowsFocused: true, string.Empty);
+        Assert.Same(CursorBrushes.Weak, view.RowBackground(reports: true, 0));
+        Assert.Same(CursorBrushes.Strong, view.RowBackground(reports: false, 1));
+
         view.Show("削除 レポート", string.Empty, Reports, 1, [Rows[0]], 0, string.Empty, rowsFocused: true, string.Empty);
         Assert.Equal(1, view.RowCount);
         Assert.Equal(1, view.SelectedReport);

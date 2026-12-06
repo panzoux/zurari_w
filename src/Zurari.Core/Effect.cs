@@ -74,12 +74,14 @@ public abstract record Effect
     public sealed record CancelJob(int JobId) : Effect;
 
     /// <summary>
-    /// Wakes the job engine worker blocked waiting on <paramref name="JobId"/>'s conflict prompt
-    /// (see <see cref="Msg.JobConflictsFound"/>) with the user's <paramref name="Decision"/>.
+    /// Wakes the job engine worker blocked waiting on <paramref name="JobId"/>'s same-name question
+    /// (see <see cref="Msg.JobConflictAsked"/>) with the user's <paramref name="Decision"/>, for this
+    /// item or (<paramref name="ToRest"/>) every one still to come; <paramref name="NewName"/> for a rename.
     /// Handled synchronously by the engine, the same way as <see cref="CancelJob"/> - it never
     /// itself produces a Msg; the job's own progress/completion Msgs resume once the worker wakes.
     /// </summary>
-    public sealed record ResolveJobConflict(int JobId, ConflictDecision Decision) : Effect;
+    public sealed record ResolveJobConflict(
+        int JobId, ConflictDecision Decision, bool ToRest = false, string? NewName = null) : Effect;
 
     /// <summary>
     /// Loads a preview of whatever <paramref name="Target"/> says <paramref name="Path"/> is. For a

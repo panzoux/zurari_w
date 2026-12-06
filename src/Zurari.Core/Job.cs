@@ -31,28 +31,69 @@ public enum JobStatus
     Cancelled,
 
     /// <summary>
-    /// The engine's pre-scan found same-named entries already at the destination and is blocked
-    /// waiting for the user's decision (see <see cref="Msg.JobConflictsFound"/>); resumes as
+    /// The engine found a same-named entry already at the destination and is blocked waiting for
+    /// the user's answer about it (see <see cref="Msg.JobConflictAsked"/>); resumes as
     /// <see cref="Running"/> once <see cref="Msg.JobConflictResolved"/> arrives.
     /// </summary>
     WaitingConflict,
 }
 
 /// <summary>
-/// The user's choice for how to proceed when a job's pre-scan finds conflicting destination
-/// files - see <see cref="Msg.JobConflictsFound"/> / <see cref="Msg.JobConflictResolved"/>.
+/// The user's answer about one same-named item - see <see cref="Msg.JobConflictAsked"/> /
+/// <see cref="Msg.JobConflictResolved"/>. Asked one item at a time, as in rwf; an answer can also be
+/// given for every item still to come (<see cref="Msg.JobConflictResolved.ToRest"/>).
 /// </summary>
 public enum ConflictDecision
 {
-    /// <summary>Proceed, replacing every conflicting destination file with the source's.</summary>
+    /// <summary>Replace the destination's entry with the source's.</summary>
     Overwrite,
 
-    /// <summary>Proceed, leaving every conflicting destination file untouched (the old default behavior).</summary>
+    /// <summary>Leave the destination's entry alone and do not transfer this one.</summary>
     Skip,
 
     /// <summary>Abort the job entirely without transferring anything further.</summary>
     Cancel,
+
+    /// <summary>Overwrite when the source is newer than the destination's entry, otherwise skip (rwf's Overwrite if New).</summary>
+    OverwriteIfNewer,
+
+    /// <summary>Transfer this one under <see cref="Msg.JobConflictResolved.NewName"/>, beside the existing entry.</summary>
+    Rename,
 }
+
+/// <summary>
+/// One same-named item a job is asking about: both sides, so the answer can rest on dates and sizes.
+/// </summary>
+/// <param name="Index">Which same-named item this is, from 1.</param>
+/// <param name="Total">How many same-named items the job found.</param>
+/// <param name="Name">The item's path within the job (<c>memo.txt</c>, <c>sub\memo.txt</c>).</param>
+/// <param name="SourcePath">The source's full path.</param>
+/// <param name="SourceModified">The source's last-write time (local).</param>
+/// <param name="SourceSize">The source's size in bytes (0 for a folder).</param>
+/// <param name="DestPath">The existing destination entry's full path.</param>
+/// <param name="DestModified">The destination entry's last-write time (local).</param>
+/// <param name="DestSize">The destination entry's size in bytes (0 for a folder).</param>
+/// <param name="IsDirectory">The item is a folder (a whole folder moved on one volume).</param>
+/// <param name="RenameError">
+/// Set when this is asked again because the name typed for 改名 could not be used - why.
+/// </param>
+/// <param name="AttemptedName">The name that was refused, with <paramref name="RenameError"/>.</param>
+public sealed record ConflictItem(
+    int Index,
+    int Total,
+    string Name,
+    string SourcePath,
+    DateTime SourceModified,
+    long SourceSize,
+    string DestPath,
+    DateTime DestModified,
+    long DestSize,
+    bool IsDirectory = false,
+    string? RenameError = null,
+    string? AttemptedName = null);
+
+/// <summary>The 改名 box of the same-name dialog: the job it answers and the name typed so far.</summary>
+public sealed record ConflictRenameState(int JobId, string Text);
 
 /// <summary>
 /// A background copy/move operation and its live progress, as tracked in <see cref="AppState.Jobs"/>.
@@ -71,10 +112,9 @@ public enum ConflictDecision
 /// <param name="CurrentFile">Name of the file currently being transferred, or <c>null</c> when idle/finished.</param>
 /// <param name="Error">Set only when <see cref="Status"/> is <see cref="JobStatus.Failed"/>.</param>
 /// <param name="SkippedFiles">Number of files skipped because a same-named entry already existed at the destination.</param>
-/// <param name="ConflictCount">
-/// Number of same-named destination entries the pre-scan found, set by
-/// <see cref="Msg.JobConflictsFound"/> while <see cref="Status"/> is
-/// <see cref="JobStatus.WaitingConflict"/>.
+/// <param name="Conflict">
+/// The same-named item being asked about, set by <see cref="Msg.JobConflictAsked"/> while
+/// <see cref="Status"/> is <see cref="JobStatus.WaitingConflict"/>.
 /// </param>
 public sealed record Job(
     int JobId,
@@ -89,4 +129,4 @@ public sealed record Job(
     string? CurrentFile = null,
     string? Error = null,
     int SkippedFiles = 0,
-    int ConflictCount = 0);
+    ConflictItem? Conflict = null);

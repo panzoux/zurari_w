@@ -283,25 +283,41 @@ public abstract record Msg
     public sealed record SetCutPending(ImmutableArray<string> Paths) : Msg;
 
     /// <summary>
-    /// The job engine's pre-scan for <paramref name="JobId"/> found <paramref name="ConflictCount"/>
-    /// destination entries with the same name as a source. A job tracked as
-    /// <see cref="JobStatus.Queued"/> or <see cref="JobStatus.Running"/> moves to
-    /// <see cref="JobStatus.WaitingConflict"/> with <see cref="Job.ConflictCount"/> set; the engine
-    /// is blocked waiting for <see cref="Msg.JobConflictResolved"/>. Ignored if the job is unknown
-    /// or already in some other state.
+    /// The job engine found a same-named entry at the destination for <paramref name="JobId"/> and
+    /// asks what to do with it (<paramref name="Item"/>, one at a time). A job tracked as
+    /// <see cref="JobStatus.Queued"/>, <see cref="JobStatus.Running"/> or already
+    /// <see cref="JobStatus.WaitingConflict"/> (the next item) waits with <see cref="Job.Conflict"/>
+    /// set; the engine is blocked until <see cref="Msg.JobConflictResolved"/>. An item asked again
+    /// because a typed name was refused reopens the 改名 box with that name. Ignored if the job is
+    /// unknown or finished.
     /// </summary>
-    public sealed record JobConflictsFound(int JobId, int ConflictCount) : Msg;
+    public sealed record JobConflictAsked(int JobId, ConflictItem Item) : Msg;
 
     /// <summary>
-    /// The user resolved the conflict prompt for <paramref name="JobId"/> (see
-    /// <see cref="JobConflictsFound"/>) with <paramref name="Decision"/>. A job tracked as
-    /// <see cref="JobStatus.WaitingConflict"/> moves back to <see cref="JobStatus.Running"/>
-    /// immediately (the engine's next progress report will confirm it, but flipping the status here
-    /// keeps the strip from looking stuck) and emits <see cref="Effect.ResolveJobConflict"/> to wake
-    /// the blocked worker. Ignored if the job is unknown or not currently
-    /// <see cref="JobStatus.WaitingConflict"/>.
+    /// The user answered the same-name dialog for <paramref name="JobId"/> with
+    /// <paramref name="Decision"/> - for this item, or (<paramref name="ToRest"/>) for it and every
+    /// one still to come; <paramref name="NewName"/> is the name typed for
+    /// <see cref="ConflictDecision.Rename"/>. The job goes back to <see cref="JobStatus.Running"/>
+    /// and <see cref="Effect.ResolveJobConflict"/> wakes the blocked worker. Ignored if the job is
+    /// unknown or not waiting, and a rename with no name.
     /// </summary>
-    public sealed record JobConflictResolved(int JobId, ConflictDecision Decision) : Msg;
+    public sealed record JobConflictResolved(
+        int JobId, ConflictDecision Decision, bool ToRest = false, string? NewName = null) : Msg;
+
+    /// <summary>改名 (R) in the same-name dialog: opens its name box, empty.</summary>
+    public sealed record ConflictRenameBegin : Msg;
+
+    /// <summary>The text in the 改名 box changed.</summary>
+    public sealed record ConflictRenameTextChanged(string Text) : Msg;
+
+    /// <summary>
+    /// The 改名 box closed: Enter (<paramref name="Submit"/>) answers the item with the typed name;
+    /// Esc goes back to the same-name dialog's buttons.
+    /// </summary>
+    public sealed record ConflictRenameEnd(bool Submit) : Msg;
+
+    /// <summary>Alt+T: shows or hides the task panel at the bottom of the window.</summary>
+    public sealed record ToggleTaskPanel : Msg;
 
     /// <summary>
     /// A <see cref="Zurari.Runtime.DirectoryWatcher"/> observed a filesystem change under

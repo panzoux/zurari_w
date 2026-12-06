@@ -25,11 +25,11 @@ public sealed class JobEngine : IDisposable
 
     /// <summary>
     /// One pending conflict decision per job currently blocked in <see cref="ExecuteRunFileJob"/>
-    /// waiting on <see cref="Msg.JobConflictsFound"/>'s prompt. <see cref="Submit"/> completes the
+    /// waiting on <see cref="Msg.JobConflictAsked"/>'s question. <see cref="Submit"/> completes the
     /// entry synchronously for <see cref="Effect.ResolveJobConflict"/> - same pattern as
     /// <see cref="_jobCancellations"/>/<see cref="Effect.CancelJob"/>.
     /// </summary>
-    private readonly ConcurrentDictionary<int, TaskCompletionSource<ConflictDecision>> _pendingConflicts = new();
+    private readonly ConcurrentDictionary<int, TaskCompletionSource<Effect.ResolveJobConflict>> _pendingConflicts = new();
 
     /// <summary>
     /// Starts the dedicated job worker. <paramref name="post"/> may be invoked from the worker
@@ -76,7 +76,7 @@ public sealed class JobEngine : IDisposable
                 // here (whatever thread Submit is called from) is what wakes it back up.
                 if (_pendingConflicts.TryGetValue(resolveJobConflict.JobId, out var tcs))
                 {
-                    tcs.TrySetResult(resolveJobConflict.Decision);
+                    tcs.TrySetResult(resolveJobConflict);
                 }
 
                 break;
@@ -150,19 +150,13 @@ public sealed class JobEngine : IDisposable
             var (files, totalBytes, scanSkipped) = ScanSources(effect.Sources);
             var sameVolumeMove = effect.Kind == JobKind.Move && AllSameVolume(effect.Sources, effect.DestDir);
             var conflicts = ComputeConflicts(effect, files, sameVolumeMove);
-
-            var decision = ConflictDecision.Skip;
-            if (conflicts.Count > 0)
+            var plan = AskConflicts(effect, conflicts, token);
+            if (plan is null)
             {
-                decision = AwaitConflictDecision(effect.JobId, conflicts.Count, token);
-                if (decision == ConflictDecision.Cancel)
-                {
-                    _post(new Msg.JobCancelled(effect.JobId, affectedDirs));
-                    return;
-                }
+                _post(new Msg.JobCancelled(effect.JobId, affectedDirs));
+                return;
             }
 
-            var overwrite = decision == ConflictDecision.Overwrite;
             tally = new ItemTally(effect.Sources, effect.DestDir, ComputeTopLevelStats(files));
             var progress = new JobProgressState(_post, effect.JobId)
             {
@@ -176,11 +170,11 @@ public sealed class JobEngine : IDisposable
             if (sameVolumeMove)
             {
                 var topLevelStats = ComputeTopLevelStats(files);
-                MoveSameVolume(effect.Sources, effect.DestDir, progress, topLevelStats, overwrite, token);
+                MoveSameVolume(effect.Sources, effect.DestDir, progress, topLevelStats, plan, token);
             }
             else
             {
-                CopyFiles(files, effect.DestDir, progress, overwrite, token);
+                CopyFiles(files, effect.DestDir, progress, plan, token);
                 if (effect.Kind == JobKind.Move)
                 {
                     DeleteCopiedSources(files, progress.CopiedSourcePaths, effect.Sources);
@@ -242,16 +236,18 @@ public sealed class JobEngine : IDisposable
         return [.. dirs];
     }
 
+    /// <summary>One same-named item found before the transfer: what it is and where it collides.</summary>
+    private sealed record ConflictCandidate(string Name, string Source, string Dest, bool IsDirectory);
+
     /// <summary>
-    /// Destination paths that already exist and would collide with a source of the same name -
-    /// computed the same way <see cref="MoveSameVolume"/> or <see cref="CopyFiles"/> checks for a
-    /// conflict, without performing any transfer. Its count is what <see cref="Msg.JobConflictsFound"/>
-    /// reports and what drives the prompt in <see cref="AwaitConflictDecision"/>.
+    /// Sources whose destination already exists, in transfer order - computed the same way
+    /// <see cref="MoveSameVolume"/> or <see cref="CopyFiles"/> meets them, without transferring
+    /// anything. Each is asked about by <see cref="AskConflicts"/>.
     /// </summary>
-    private static HashSet<string> ComputeConflicts(
+    private static List<ConflictCandidate> ComputeConflicts(
         Effect.RunFileJob effect, List<ScannedFile> files, bool sameVolumeMove)
     {
-        var conflicts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var conflicts = new List<ConflictCandidate>();
 
         if (sameVolumeMove)
         {
@@ -262,7 +258,7 @@ public sealed class JobEngine : IDisposable
                 var dest = Path.Combine(effect.DestDir, name);
                 if (Directory.Exists(dest) || File.Exists(dest))
                 {
-                    conflicts.Add(dest);
+                    conflicts.Add(new ConflictCandidate(name, trimmed, dest, Directory.Exists(trimmed)));
                 }
             }
         }
@@ -273,7 +269,7 @@ public sealed class JobEngine : IDisposable
                 var destPath = Path.Combine(effect.DestDir, file.RelativePath);
                 if (File.Exists(destPath))
                 {
-                    conflicts.Add(destPath);
+                    conflicts.Add(new ConflictCandidate(file.RelativePath, file.FullPath, destPath, IsDirectory: false));
                 }
             }
         }
@@ -282,19 +278,132 @@ public sealed class JobEngine : IDisposable
     }
 
     /// <summary>
-    /// Posts <see cref="Msg.JobConflictsFound"/> for <paramref name="jobId"/>/<paramref name="conflictCount"/>
+    /// Asks about every same-named item, one at a time (rwf), and returns the plan: for each
+    /// destination path, where the item goes - the same path (overwrite), another one (改名), or
+    /// <c>null</c> (skip). An answer for the rest settles every item after it without asking. A name
+    /// that cannot be used is asked again with the reason. <c>null</c>: the user cancelled.
+    /// </summary>
+    private Dictionary<string, string?>? AskConflicts(
+        Effect.RunFileJob effect, List<ConflictCandidate> conflicts, CancellationToken token)
+    {
+        var plan = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        var takenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        ConflictDecision? forRest = null;
+        for (var i = 0; i < conflicts.Count; i++)
+        {
+            var conflict = conflicts[i];
+            if (forRest is { } settled)
+            {
+                plan[conflict.Dest] = Settle(settled, conflict);
+                continue;
+            }
+
+            string? refusal = null;
+            string? attempted = null;
+            while (true)
+            {
+                var answer = AwaitConflictDecision(
+                    effect.JobId, DescribeConflict(conflict, i + 1, conflicts.Count, refusal, attempted), token);
+                if (answer.Decision == ConflictDecision.Cancel)
+                {
+                    return null;
+                }
+
+                if (answer.Decision != ConflictDecision.Rename)
+                {
+                    plan[conflict.Dest] = Settle(answer.Decision, conflict);
+                    forRest = answer.ToRest ? answer.Decision : null;
+                    break;
+                }
+
+                var newName = (answer.NewName ?? string.Empty).Trim();
+                var target = Path.Combine(Path.GetDirectoryName(conflict.Dest) ?? effect.DestDir, newName);
+                refusal = NameProblem(newName, conflict, target, takenNames, effect.Kind);
+                if (refusal is null)
+                {
+                    plan[conflict.Dest] = target;
+                    takenNames.Add(target);
+                    break;
+                }
+
+                attempted = newName;
+            }
+        }
+
+        return plan;
+    }
+
+    /// <summary>Where an item goes for a decision other than 改名: over the existing one, or nowhere.</summary>
+    private static string? Settle(ConflictDecision decision, ConflictCandidate conflict) => decision switch
+    {
+        ConflictDecision.Overwrite => conflict.Dest,
+        ConflictDecision.OverwriteIfNewer => LastWrite(conflict.Source, conflict.IsDirectory) > LastWrite(conflict.Dest, conflict.IsDirectory)
+            ? conflict.Dest
+            : null,
+        _ => null,
+    };
+
+    /// <summary>Why <paramref name="newName"/> cannot be used for <paramref name="conflict"/>, or <c>null</c>.</summary>
+    private static string? NameProblem(
+        string newName, ConflictCandidate conflict, string target, HashSet<string> takenNames, JobKind kind)
+    {
+        if (newName.Length == 0)
+        {
+            return "新しい名を入力してください";
+        }
+
+        if (newName is "." or ".." || newName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            return "新しい名に使えない文字が含まれています";
+        }
+
+        if (string.Equals(newName, Path.GetFileName(conflict.Dest), StringComparison.OrdinalIgnoreCase))
+        {
+            return "新しい名が複写元名と同じです";
+        }
+
+        var where = kind == JobKind.Move ? "移動先" : "コピー先";
+        return File.Exists(target) || Directory.Exists(target) || takenNames.Contains(target)
+            ? $"新しい名で指定したファイル名が{where}に存在します"
+            : null;
+    }
+
+    private static ConflictItem DescribeConflict(
+        ConflictCandidate conflict, int index, int total, string? refusal, string? attempted) =>
+        new(
+            index,
+            total,
+            conflict.Name,
+            conflict.Source,
+            LastWrite(conflict.Source, conflict.IsDirectory),
+            SizeOf(conflict.Source, conflict.IsDirectory),
+            conflict.Dest,
+            LastWrite(conflict.Dest, Directory.Exists(conflict.Dest)),
+            SizeOf(conflict.Dest, Directory.Exists(conflict.Dest)),
+            conflict.IsDirectory,
+            refusal,
+            attempted);
+
+    private static DateTime LastWrite(string path, bool isDirectory) =>
+        isDirectory ? Directory.GetLastWriteTime(path) : File.GetLastWriteTime(path);
+
+    private static long SizeOf(string path, bool isDirectory) =>
+        isDirectory || !File.Exists(path) ? 0 : new FileInfo(path).Length;
+
+    /// <summary>
+    /// Posts <see cref="Msg.JobConflictAsked"/> for <paramref name="jobId"/> about <paramref name="item"/>
     /// and blocks the calling (worker) thread until <see cref="Effect.ResolveJobConflict"/> completes
     /// the matching entry in <see cref="_pendingConflicts"/> via <see cref="Submit"/>, or
     /// <paramref name="token"/> is cancelled - which throws <see cref="OperationCanceledException"/>,
     /// left to the caller's existing cancellation handling (reported as <see cref="Msg.JobCancelled"/>
     /// just like any other cancellation during the job).
     /// </summary>
-    private ConflictDecision AwaitConflictDecision(int jobId, int conflictCount, CancellationToken token)
+    private Effect.ResolveJobConflict AwaitConflictDecision(int jobId, ConflictItem item, CancellationToken token)
     {
-        _post(new Msg.JobConflictsFound(jobId, conflictCount));
-
-        var tcs = new TaskCompletionSource<ConflictDecision>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tcs = new TaskCompletionSource<Effect.ResolveJobConflict>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pendingConflicts[jobId] = tcs;
+        _post(new Msg.JobConflictAsked(jobId, item));
+
         try
         {
             tcs.Task.Wait(token);
@@ -325,7 +434,7 @@ public sealed class JobEngine : IDisposable
         string destDir,
         JobProgressState progress,
         Dictionary<string, (long Size, int Count)> topLevelStats,
-        bool overwrite,
+        Dictionary<string, string?> plan,
         CancellationToken token)
     {
         foreach (var source in sources)
@@ -337,10 +446,15 @@ public sealed class JobEngine : IDisposable
             topLevelStats.TryGetValue(name, out var stat);
             progress.CurrentFile = name;
 
-            var dest = Path.Combine(destDir, name);
-            var destExists = Directory.Exists(dest) || File.Exists(dest);
+            var planned = Path.Combine(destDir, name);
+            var destExists = Directory.Exists(planned) || File.Exists(planned);
             progress.Items?.Started(name);
-            if (destExists && !overwrite)
+
+            // Not asked about (it appeared after the scan) or skipped: left alone.
+            var dest = destExists && plan.TryGetValue(planned, out var answered) ? answered : planned;
+            var renamed = dest is not null && !string.Equals(dest, planned, StringComparison.OrdinalIgnoreCase);
+            destExists = destExists && !renamed;
+            if (dest is null || (destExists && !plan.ContainsKey(planned)))
             {
                 progress.Skipped += stat.Count;
                 progress.Items?.WholeSkipped(name);
@@ -372,6 +486,10 @@ public sealed class JobEngine : IDisposable
                 }
 
                 progress.Items?.WholeDone(name, overwrote: destExists);
+                if (renamed)
+                {
+                    progress.Items?.Renamed(name, dest);
+                }
             }
 
             progress.CompleteTopLevel(stat.Count, stat.Size);
@@ -400,7 +518,7 @@ public sealed class JobEngine : IDisposable
     }
 
     private static void CopyFiles(
-        List<ScannedFile> files, string destDir, JobProgressState progress, bool overwrite, CancellationToken token)
+        List<ScannedFile> files, string destDir, JobProgressState progress, Dictionary<string, string?> plan, CancellationToken token)
     {
         foreach (var file in files)
         {
@@ -415,8 +533,12 @@ public sealed class JobEngine : IDisposable
                 Directory.CreateDirectory(destParent);
             }
 
+            // An item asked about goes where the answer says: over it, beside it (改名), or nowhere.
+            // One not asked about that exists now appeared after the scan: left alone.
             var existed = File.Exists(destPath);
-            if (existed && !overwrite)
+            var target = existed && plan.TryGetValue(destPath, out var answered) ? answered : destPath;
+            var renamed = target is not null && !string.Equals(target, destPath, StringComparison.OrdinalIgnoreCase);
+            if (target is null || (existed && !plan.ContainsKey(destPath)))
             {
                 progress.Items?.FileSkipped(top);
                 progress.Skipped++;
@@ -427,8 +549,20 @@ public sealed class JobEngine : IDisposable
             }
 
             progress.CurrentFile = Path.GetFileName(file.RelativePath);
-            CopyOneFile(file.FullPath, destPath, progress, token);
-            progress.Items?.FileCopied(top, overwrote: existed);
+            CopyOneFile(file.FullPath, target, progress, token);
+            if (renamed && string.Equals(top, file.RelativePath, StringComparison.OrdinalIgnoreCase))
+            {
+                // A top-level file kept beside the old one: its row points at the new name.
+                progress.Items?.FileCopied(top, overwrote: false);
+                progress.Items?.Renamed(top, target);
+            }
+            else
+            {
+                // Overwritten, or renamed inside a folder that was already there: either way, undoing
+                // the folder would take what was there before with it.
+                progress.Items?.FileCopied(top, overwrote: existed);
+            }
+
             progress.CopiedSourcePaths.Add(file.FullPath);
             progress.CompleteFile();
             progress.MaybePost(force: false);
@@ -683,6 +817,9 @@ public sealed class JobEngine : IDisposable
 
         public void WholeSkipped(string top) => _items[top].WholeSkipped = true;
 
+        /// <summary>The top-level item went in under another name (改名): its row points there.</summary>
+        public void Renamed(string top, string destination) => _items[top].Destination = destination;
+
         public void WholeDone(string top, bool overwrote)
         {
             var item = _items[top];
@@ -710,6 +847,11 @@ public sealed class JobEngine : IDisposable
                 var trimmed = source.TrimEnd('\\', '/');
                 var name = Path.GetFileName(trimmed);
                 var destination = Path.Combine(_destDir, name);
+                if (_items.TryGetValue(name, out var known) && known.Destination is { } renamedTo)
+                {
+                    destination = renamedTo;
+                }
+
                 if (!_items.TryGetValue(name, out var item))
                 {
                     rows.Add(completed
@@ -747,6 +889,8 @@ public sealed class JobEngine : IDisposable
             public bool WholeSkipped { get; set; }
 
             public bool WholeDone { get; set; }
+
+            public string? Destination { get; set; }
         }
     }
 

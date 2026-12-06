@@ -161,7 +161,7 @@ public static partial class Transition
 
         if (items.Count == 0)
         {
-            return (state with { Notice = "コピー先の候補がありません (ピン留めか履歴が必要です)" }, NoEffects);
+            return (state with { Notice = (isMove ? "移動先" : "コピー先") + "の候補がありません (ピン留めか履歴が必要です)" }, NoEffects);
         }
 
         var picker = PickerState.Open(from.Pane, PickerKind.Destination, items.ToImmutable()) with
@@ -413,6 +413,13 @@ public static partial class Transition
         if (state.ReportView is { } view && state.IndexOfPane(view.Pane) < 0)
         {
             state = state with { ReportView = null };
+        }
+
+        // The 改名 box belongs to a question; once its job stops asking, it closes.
+        if (state.ConflictRename is { } typing
+            && (FindJobIndex(state.Jobs, typing.JobId) is var at && (at < 0 || state.Jobs[at].Status != JobStatus.WaitingConflict)))
+        {
+            state = state with { ConflictRename = null };
         }
 
         return state;

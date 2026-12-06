@@ -96,7 +96,7 @@ public class JobEngineTests
     public void RunFileJob_skips_a_conflicting_file_but_still_copies_the_rest()
     {
         // Phase 5: a conflict now pauses the job and waits for Msg.JobConflictResolved instead of
-        // silently skipping - see JobEngineTests' RunFileJob_posts_JobConflictsFound_* tests for the
+        // silently skipping - see JobEngineTests' RunFileJob_posts_JobConflictAsked_* tests for the
         // conflict-prompt flow itself. This test resolves with ConflictDecision.Skip, which
         // reproduces the exact old skip-by-default behavior it used to exercise unprompted.
         var dir = CreateTempDir();
@@ -116,7 +116,7 @@ public class JobEngineTests
             using var engine = new JobEngine(queue.Enqueue);
             engine.Submit(new Effect.RunFileJob(3, JobKind.Copy, [srcA, srcB], destDir));
 
-            WaitForMsg<Msg.JobConflictsFound>(queue, TimeSpan.FromSeconds(10));
+            WaitForMsg<Msg.JobConflictAsked>(queue, TimeSpan.FromSeconds(10));
             engine.Submit(new Effect.ResolveJobConflict(3, ConflictDecision.Skip));
 
             var completed = (Msg.JobCompleted)WaitForMsg<Msg.JobCompleted>(queue, TimeSpan.FromSeconds(10));
@@ -348,7 +348,7 @@ public class JobEngineTests
     }
 
     [Fact]
-    public void RunFileJob_posts_JobConflictsFound_then_overwrites_when_resolved_Overwrite()
+    public void RunFileJob_posts_JobConflictAsked_then_overwrites_when_resolved_Overwrite()
     {
         var dir = CreateTempDir();
         try
@@ -365,9 +365,9 @@ public class JobEngineTests
             using var engine = new JobEngine(queue.Enqueue);
             engine.Submit(new Effect.RunFileJob(20, JobKind.Copy, [srcFile], destDir));
 
-            var found = (Msg.JobConflictsFound)WaitForMsg<Msg.JobConflictsFound>(queue, TimeSpan.FromSeconds(10));
+            var found = (Msg.JobConflictAsked)WaitForMsg<Msg.JobConflictAsked>(queue, TimeSpan.FromSeconds(10));
             Assert.Equal(20, found.JobId);
-            Assert.Equal(1, found.ConflictCount);
+            Assert.Equal(1, found.Item.Total);
 
             engine.Submit(new Effect.ResolveJobConflict(20, ConflictDecision.Overwrite));
 
@@ -382,7 +382,7 @@ public class JobEngineTests
     }
 
     [Fact]
-    public void RunFileJob_posts_JobConflictsFound_then_skips_when_resolved_Skip()
+    public void RunFileJob_posts_JobConflictAsked_then_skips_when_resolved_Skip()
     {
         var dir = CreateTempDir();
         try
@@ -399,8 +399,8 @@ public class JobEngineTests
             using var engine = new JobEngine(queue.Enqueue);
             engine.Submit(new Effect.RunFileJob(21, JobKind.Copy, [srcFile], destDir));
 
-            var found = (Msg.JobConflictsFound)WaitForMsg<Msg.JobConflictsFound>(queue, TimeSpan.FromSeconds(10));
-            Assert.Equal(1, found.ConflictCount);
+            var found = (Msg.JobConflictAsked)WaitForMsg<Msg.JobConflictAsked>(queue, TimeSpan.FromSeconds(10));
+            Assert.Equal(1, found.Item.Total);
 
             engine.Submit(new Effect.ResolveJobConflict(21, ConflictDecision.Skip));
 
@@ -415,7 +415,7 @@ public class JobEngineTests
     }
 
     [Fact]
-    public void RunFileJob_posts_JobConflictsFound_then_cancels_when_resolved_Cancel()
+    public void RunFileJob_posts_JobConflictAsked_then_cancels_when_resolved_Cancel()
     {
         var dir = CreateTempDir();
         try
@@ -432,7 +432,7 @@ public class JobEngineTests
             using var engine = new JobEngine(queue.Enqueue);
             engine.Submit(new Effect.RunFileJob(22, JobKind.Copy, [srcFile], destDir));
 
-            WaitForMsg<Msg.JobConflictsFound>(queue, TimeSpan.FromSeconds(10));
+            WaitForMsg<Msg.JobConflictAsked>(queue, TimeSpan.FromSeconds(10));
             engine.Submit(new Effect.ResolveJobConflict(22, ConflictDecision.Cancel));
 
             var cancelled = (Msg.JobCancelled)WaitForMsg<Msg.JobCancelled>(queue, TimeSpan.FromSeconds(10));
@@ -446,7 +446,7 @@ public class JobEngineTests
     }
 
     [Fact]
-    public void RunFileJob_with_no_conflicts_never_posts_JobConflictsFound()
+    public void RunFileJob_with_no_conflicts_never_posts_JobConflictAsked()
     {
         var dir = CreateTempDir();
         try
@@ -479,7 +479,7 @@ public class JobEngineTests
             }
 
             Assert.True(completed, "Expected JobCompleted within the timeout.");
-            Assert.DoesNotContain(seen, m => m is Msg.JobConflictsFound);
+            Assert.DoesNotContain(seen, m => m is Msg.JobConflictAsked);
         }
         finally
         {
@@ -505,7 +505,7 @@ public class JobEngineTests
             using var engine = new JobEngine(queue.Enqueue);
             engine.Submit(new Effect.RunFileJob(24, JobKind.Copy, [srcFile], destDir));
 
-            WaitForMsg<Msg.JobConflictsFound>(queue, TimeSpan.FromSeconds(10));
+            WaitForMsg<Msg.JobConflictAsked>(queue, TimeSpan.FromSeconds(10));
             // Cancelled via the ordinary CancelJob effect (not a conflict-prompt decision) while
             // the worker is still blocked waiting for one - the cancellation token must abort that
             // wait, not just a running transfer.

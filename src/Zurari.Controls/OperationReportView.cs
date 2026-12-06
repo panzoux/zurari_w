@@ -65,7 +65,6 @@ public sealed class OperationReportView : Border
     private static readonly Brush Red = Frozen(Color.FromRgb(0xC0, 0x00, 0x00));
     private static readonly Brush Green = Frozen(Color.FromRgb(0x1E, 0x8C, 0x3A));
     private static readonly Brush Amber = Frozen(Color.FromRgb(0xB0, 0x6A, 0x00));
-    private static readonly Brush Accent = Frozen(Color.FromRgb(0x00, 0x78, 0xD7));
 
     private static readonly GridLength[] Columns =
         [new(1, GridUnitType.Star), new(1, GridUnitType.Star), new(56), new(36)];
@@ -81,10 +80,11 @@ public sealed class OperationReportView : Border
         Width = 150,
     };
 
-    // The column with the keys is framed in the accent colour, like the main window's focused column.
-    private readonly Border reportFrame = new() { BorderThickness = new Thickness(2), Padding = new Thickness(1) };
+    // A row looks like a column row: no system selection colours, only the cursor brush painted by
+    // PaintCursor - strong where the keys are, weak in the other list, as in the main window.
+    private static readonly Style PlainItem = BuildPlainItem();
 
-    private readonly Border rowFrame = new() { BorderThickness = new Thickness(2), Padding = new Thickness(1) };
+    private bool rowsFocused = true;
 
     private readonly TextBlock help = new()
     {
@@ -168,13 +168,11 @@ public sealed class OperationReportView : Border
         DockPanel.SetDock(detail, Dock.Bottom);
         right.Children.Add(heading);
         right.Children.Add(detail);
-        rowFrame.Child = rowList;
-        right.Children.Add(rowFrame);
+        right.Children.Add(rowList);
 
         var body = new DockPanel { Height = 320 };
-        reportFrame.Child = reportList;
-        DockPanel.SetDock(reportFrame, Dock.Left);
-        body.Children.Add(reportFrame);
+        DockPanel.SetDock(reportList, Dock.Left);
+        body.Children.Add(reportList);
         body.Children.Add(right);
 
         var panel = new DockPanel();
@@ -183,7 +181,8 @@ public sealed class OperationReportView : Border
         panel.Children.Add(header);
         panel.Children.Add(help);
         panel.Children.Add(body);
-        ShowFocus(rowsFocused: true);
+        reportList.ItemContainerStyle = PlainItem;
+        rowList.ItemContainerStyle = PlainItem;
         Child = panel;
     }
 
@@ -212,7 +211,14 @@ public sealed class OperationReportView : Border
     public string HelpText => help.Text;
 
     /// <summary>Whether the rows (not the list of reports) are framed as having the keys, for tests.</summary>
-    public bool RowsFocused => ReferenceEquals(rowFrame.BorderBrush, Accent);
+    public bool RowsFocused => rowsFocused;
+
+    /// <summary>The background of a row as drawn, for tests: <c>reports</c> picks the list.</summary>
+    public Brush? RowBackground(bool reports, int index)
+    {
+        var list = reports ? reportList : rowList;
+        return index >= 0 && index < list.Items.Count && list.Items[index] is ListBoxItem item ? item.Background : null;
+    }
 
     /// <summary>
     /// Draws the window. Lists are rebuilt only when they are a different list than last time, so
@@ -238,7 +244,7 @@ public sealed class OperationReportView : Border
             summary.Text = counts;
             detail.Text = detailText;
             help.Text = helpText;
-            ShowFocus(rowsFocused);
+            this.rowsFocused = rowsFocused;
 
             if (!ReferenceEquals(reports, shownReports))
             {
@@ -266,6 +272,9 @@ public sealed class OperationReportView : Border
             {
                 rowList.ScrollIntoView(item);
             }
+
+            PaintCursor(reportList, strong: !rowsFocused);
+            PaintCursor(rowList, strong: rowsFocused);
         }
         finally
         {
@@ -273,10 +282,36 @@ public sealed class OperationReportView : Border
         }
     }
 
-    private void ShowFocus(bool rowsFocused)
+    private static void PaintCursor(ListBox list, bool strong)
     {
-        rowFrame.BorderBrush = rowsFocused ? Accent : Brushes.Transparent;
-        reportFrame.BorderBrush = rowsFocused ? Brushes.Transparent : Accent;
+        for (var i = 0; i < list.Items.Count; i++)
+        {
+            if (list.Items[i] is ListBoxItem item)
+            {
+                item.Background = i != list.SelectedIndex
+                    ? Brushes.Transparent
+                    : strong ? CursorBrushes.Strong : CursorBrushes.Weak;
+            }
+        }
+    }
+
+    private static Style BuildPlainItem()
+    {
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+        var content = new FrameworkElementFactory(typeof(ContentPresenter));
+        content.SetValue(
+            FrameworkElement.HorizontalAlignmentProperty, new TemplateBindingExtension(Control.HorizontalContentAlignmentProperty));
+        border.AppendChild(content);
+
+        var style = new Style(typeof(ListBoxItem));
+        style.Setters.Add(new Setter(Control.TemplateProperty, new ControlTemplate(typeof(ListBoxItem)) { VisualTree = border }));
+        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(6, 2, 6, 2)));
+        style.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+        style.Setters.Add(new Setter(UIElement.FocusableProperty, false));
+        style.Seal();
+        return style;
     }
 
     private static SolidColorBrush Frozen(Color color)

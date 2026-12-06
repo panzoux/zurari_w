@@ -23,7 +23,7 @@ public class JobProjectionTests
         string? currentFile = null,
         string? error = null,
         int skippedFiles = 0,
-        int conflictCount = 0) =>
+        ConflictItem? conflict = null) =>
         new(
             JobId: 1,
             Kind: kind,
@@ -37,7 +37,7 @@ public class JobProjectionTests
             CurrentFile: currentFile,
             Error: error,
             SkippedFiles: skippedFiles,
-            ConflictCount: conflictCount);
+            Conflict: conflict);
 
     [Fact]
     public void ProjectJobs_rejects_null_state()
@@ -209,12 +209,14 @@ public class JobProjectionTests
     [Fact]
     public void WaitingConflict_status_shows_conflict_count_detail_and_flags_the_row()
     {
-        var job = MakeJob(status: JobStatus.WaitingConflict, conflictCount: 3);
+        var job = MakeJob(
+            status: JobStatus.WaitingConflict,
+            conflict: new ConflictItem(2, 3, "a.txt", @"C:\src\a.txt", default, 1, @"C:\dest\a.txt", default, 1));
         var state = StateWithJobs(job);
 
         var vms = StateProjection.ProjectJobs(state);
 
-        Assert.Equal("同名のファイルが 3 件あります", vms[0].Detail);
+        Assert.Equal("同名 2/3 を確認中", vms[0].Detail);
         Assert.Equal("確認中", vms[0].StatusLabel);
         Assert.True(vms[0].IsWaitingConflict);
         Assert.False(vms[0].IsRunning);

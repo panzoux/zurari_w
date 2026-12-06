@@ -106,34 +106,4 @@ public class OperationReportProjectionTests
 
         Assert.False(StateProjection.ProjectReport(Apply(WithMoveReport(), new Msg.ReportFocus(Reports: true)))!.RowsFocused);
     }
-
-    private static AppState WithJob(JobStatus status) =>
-        Browsing() with { Jobs = [new Job(7, JobKind.Copy, [@"C:\in\a.txt"], @"C:\out", status)] };
-
-    [Fact]
-    public void A_conflict_answers_to_Alt_O_S_C_and_says_so()
-    {
-        var waiting = WithJob(JobStatus.WaitingConflict);
-
-        Assert.Equal(new Msg.JobConflictResolved(7, ConflictDecision.Overwrite), KeyMap.ResolveNormal(Key.O, ModifierKeys.Alt, waiting));
-        Assert.Equal(new Msg.JobConflictResolved(7, ConflictDecision.Skip), KeyMap.ResolveNormal(Key.S, ModifierKeys.Alt, waiting));
-        Assert.Equal(new Msg.JobConflictResolved(7, ConflictDecision.Cancel), KeyMap.ResolveNormal(Key.C, ModifierKeys.Alt, waiting));
-        Assert.Contains("Alt+O 上書き", StateProjection.ProjectStatusBar(waiting).Hints);
-
-        // Plain keys keep their own meaning even while a job waits.
-        Assert.Equal(new Msg.EnterSortMode(), KeyMap.ResolveNormal(Key.S, ModifierKeys.None, waiting));
-        Assert.IsNotType<Msg.JobConflictResolved>(KeyMap.ResolveNormal(Key.O, ModifierKeys.None, waiting));
-        Assert.IsNotType<Msg.JobConflictResolved>(KeyMap.ResolveNormal(Key.Escape, ModifierKeys.None, waiting));
-    }
-
-    [Fact]
-    public void Alt_X_closes_a_finished_job_and_only_then()
-    {
-        Assert.Equal(new Msg.JobDismissed(7), KeyMap.ResolveNormal(Key.X, ModifierKeys.Alt, WithJob(JobStatus.Completed)));
-        Assert.Equal(new Msg.JobDismissed(7), KeyMap.ResolveNormal(Key.X, ModifierKeys.Alt, WithJob(JobStatus.Failed)));
-        Assert.Null(KeyMap.ResolveNormal(Key.X, ModifierKeys.Alt, WithJob(JobStatus.Running)));
-        Assert.Null(KeyMap.ResolveNormal(Key.X, ModifierKeys.Alt, Browsing()));
-        Assert.Null(KeyMap.ResolveNormal(Key.X, ModifierKeys.None, WithJob(JobStatus.Completed)));
-        Assert.StartsWith("Alt+X ジョブを閉じる", StateProjection.ProjectStatusBar(WithJob(JobStatus.Completed)).Hints);
-    }
 }
