@@ -10,7 +10,7 @@ namespace Zurari.App;
 
 /// <summary>The preview width a splitter drag ended on, read from the view that was dragged.</summary>
 /// <param name="width">The preview column's width in device-independent pixels.</param>
-public sealed class PreviewWidthChangedEventArgs(double width) : EventArgs
+internal sealed class PreviewWidthChangedEventArgs(double width) : EventArgs
 {
     /// <summary>The preview column's width in device-independent pixels.</summary>
     public double Width { get; } = width;
@@ -20,7 +20,7 @@ public sealed class PreviewWidthChangedEventArgs(double width) : EventArgs
 /// One pane on screen: its column browser, its preview, and the splitter between them. Holds no
 /// state of its own beyond what WPF needs; MainWindow renders into it and listens to it.
 /// </summary>
-public partial class PaneView : UserControl
+internal partial class PaneView : UserControl
 {
     /// <summary>
     /// Caps decode resolution (Phase 5 fix P1) so a huge photo cannot make the UI thread's decode

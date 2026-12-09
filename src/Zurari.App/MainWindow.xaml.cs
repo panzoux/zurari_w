@@ -21,7 +21,7 @@ namespace Zurari.App;
 /// change via <see cref="StateProjection"/>. No decisions live here — only construction and
 /// straight-line event-to-message translation.
 /// </summary>
-public sealed partial class MainWindow : Window, IDisposable
+internal sealed partial class MainWindow : Window, IDisposable
 {
     private readonly WorkerRuntime runtime;
 

@@ -28,7 +28,7 @@ namespace Zurari.App;
 /// reference, so it is conservative: an equal-but-rebuilt list simply misses and re-projects.
 /// </para>
 /// </remarks>
-public sealed class ProjectionCache
+internal sealed class ProjectionCache
 {
     private Entry[] memo = [];
 

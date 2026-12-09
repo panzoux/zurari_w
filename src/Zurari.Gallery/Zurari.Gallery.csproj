@@ -10,4 +10,9 @@
     <ProjectReference Include="..\Zurari.Controls\Zurari.Controls.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Zurari.Gallery.Tests" />
+    <InternalsVisibleTo Include="Zurari.Arch.Tests" />
+  </ItemGroup>
+
 </Project>

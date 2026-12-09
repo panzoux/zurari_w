@@ -199,18 +199,18 @@ internal static class KeyMap
     internal abstract record SortKeyOutcome
     {
         /// <summary>A sort key: dispatch <paramref name="Msg"/>, which also closes the mode.</summary>
-        public sealed record Act(Msg Msg) : SortKeyOutcome;
+        internal sealed record Act(Msg Msg) : SortKeyOutcome;
 
         /// <summary>A modifier on its own, still waiting for the key it modifies.</summary>
-        public sealed record Ignore : SortKeyOutcome;
+        internal sealed record Ignore : SortKeyOutcome;
 
         /// <summary>Not a sort key: close the mode, then let the key go where it would have gone.</summary>
-        public sealed record Close : SortKeyOutcome;
+        internal sealed record Close : SortKeyOutcome;
 
         /// <summary>
         /// Close the mode and do nothing else: the key's normal meaning would start a job or delete
         /// (<c>c</c>/<c>m</c> copy or move, Delete, Ctrl+V).
         /// </summary>
-        public sealed record CloseAndSwallow : SortKeyOutcome;
+        internal sealed record CloseAndSwallow : SortKeyOutcome;
     }
 }

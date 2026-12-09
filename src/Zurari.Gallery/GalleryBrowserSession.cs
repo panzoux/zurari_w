@@ -11,7 +11,7 @@ namespace Zurari.Gallery;
 /// Deliberately free of WPF UI types (the modifier/button enums on the event args are
 /// plain value types) so it is unit-testable without an STA thread.
 /// </summary>
-public sealed class GalleryBrowserSession
+internal sealed class GalleryBrowserSession
 {
     private readonly List<GalleryNode> chain = [];
     private readonly List<int> cursorIndices = [];

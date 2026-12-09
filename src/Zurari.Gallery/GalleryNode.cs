@@ -7,7 +7,7 @@ namespace Zurari.Gallery;
 /// Immutable and generated deterministically (see <see cref="GalleryDatasets"/>);
 /// there is no file I/O anywhere in this project (enforced by BannedSymbols.txt).
 /// </summary>
-public sealed record GalleryNode(
+internal sealed record GalleryNode(
     string Name,
     EntryKind Kind,
     IReadOnlyList<GalleryNode> Children,

@@ -10,7 +10,7 @@ namespace Zurari.App;
 /// <summary>
 /// Interaction logic for App.xaml
 /// </summary>
-public partial class ZurariApp : Application
+internal partial class ZurariApp : Application
 {
     // NOTE: bypassing WPF's WISP stylus/touch promotion (DisableStylusAndTouchSupport) was tried
     // here and did NOT stop the occasionally-dropped touchpad WM_LBUTTONUP (live logs still showed

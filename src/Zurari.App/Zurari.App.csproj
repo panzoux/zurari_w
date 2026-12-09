@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Zurari.App.Tests" />
+    <InternalsVisibleTo Include="Zurari.Arch.Tests" />
   </ItemGroup>
 
   <PropertyGroup>

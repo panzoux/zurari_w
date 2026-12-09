@@ -13,7 +13,7 @@ namespace Zurari.App;
 /// <c>m</c> with one pane. Drawn from <see cref="StateProjection.ProjectPicker"/>; the picker reports
 /// typing, clicks and keys, and <see cref="KeyMap.ResolvePickerKey"/> names the keys it owns.
 /// </summary>
-public sealed partial class MainWindow
+internal sealed partial class MainWindow
 {
     /// <summary>The picker <see cref="RenderPicker"/> last drew, to notice one opening or closing.</summary>
     private PickerState? shownPicker;
