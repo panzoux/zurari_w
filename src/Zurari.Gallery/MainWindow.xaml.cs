@@ -9,7 +9,7 @@ namespace Zurari.Gallery;
 /// Gallery harness: hosts a ColumnBrowser wired to a <see cref="GalleryBrowserSession"/>
 /// over fake in-memory datasets, for visual verification without any real filesystem.
 /// </summary>
-public partial class MainWindow : Window
+internal partial class MainWindow : Window
 {
     private GalleryBrowserSession session = null!;
 

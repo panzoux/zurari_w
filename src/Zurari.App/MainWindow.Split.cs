@@ -8,7 +8,7 @@ namespace Zurari.App;
 /// second row, and forgetting what belonged to a pane that went away. Mirrors
 /// <c>Transition.Split.cs</c> in Core.
 /// </summary>
-public sealed partial class MainWindow
+internal sealed partial class MainWindow
 {
     /// <summary>Whether <see cref="ApplyLayout"/> currently shows the second row.</summary>
     private bool splitShown;

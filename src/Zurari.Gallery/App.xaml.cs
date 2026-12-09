@@ -5,6 +5,6 @@ namespace Zurari.Gallery;
 /// <summary>
 /// Gallery application shell.
 /// </summary>
-public partial class App : Application
+internal partial class App : Application
 {
 }

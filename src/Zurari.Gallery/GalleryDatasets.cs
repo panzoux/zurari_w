@@ -5,7 +5,7 @@ namespace Zurari.Gallery;
 /// pure function of its seed (where it takes one) - no file I/O, no clock, no
 /// ambient randomness - so switching datasets is reproducible across runs.
 /// </summary>
-public static class GalleryDatasets
+internal static class GalleryDatasets
 {
     private static readonly DateTime Epoch = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 

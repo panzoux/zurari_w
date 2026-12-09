@@ -3,7 +3,7 @@ using Zurari.Core;
 namespace Zurari.App;
 
 /// <summary>Which executor is responsible for an <see cref="Effect"/>.</summary>
-public enum EffectTarget
+internal enum EffectTarget
 {
     /// <summary>The worker pool: directory reads, pinned places.</summary>
     Runtime,
@@ -32,7 +32,7 @@ public enum EffectTarget
 /// vanishing - and <c>EffectRoutingTests</c> walks every <see cref="Effect"/> subtype to make sure
 /// none does.
 /// </remarks>
-public static class EffectRouting
+internal static class EffectRouting
 {
     /// <summary>Where <paramref name="effect"/> must be sent.</summary>
     /// <exception cref="NotSupportedException">

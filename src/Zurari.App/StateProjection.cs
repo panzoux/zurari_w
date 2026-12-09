@@ -10,7 +10,7 @@ namespace Zurari.App;
 /// <see cref="Zurari.Controls.ColumnBrowser"/> understands. No I/O, no decisions beyond display
 /// formatting — everything here is a straight projection of already-decided state.
 /// </summary>
-public static class StateProjection
+internal static class StateProjection
 {
     private static readonly string[] SizeUnits = ["KB", "MB", "GB", "TB", "PB"];
 
@@ -40,7 +40,7 @@ public static class StateProjection
     }
 
     /// <summary>See <see cref="RenderKey"/>. Arrays compare by reference, which is the point.</summary>
-    public readonly record struct RenderKeyValue(
+    internal readonly record struct RenderKeyValue(
         PaneId Pane,
         System.Collections.Immutable.ImmutableArray<Column> Columns,
         int FocusedColumn,
@@ -261,7 +261,7 @@ public static class StateProjection
     /// True while <see cref="JobStatus.WaitingConflict"/> - the row should show the 上書き/スキップ/
     /// 中止 conflict-resolution buttons instead of (or alongside) the ordinary cancel button.
     /// </param>
-    public sealed record JobVm(
+    internal sealed record JobVm(
         int JobId,
         string Description,
         string Detail,
@@ -377,12 +377,12 @@ public static class StateProjection
     /// The one line above the bar: <c>"412.7 GB / 931.5 GB 使用中"</c>, or the reason there are no
     /// figures - <c>"準備できていません"</c> for a drive with nothing in it.
     /// </param>
-    public sealed record CapacityVm(
+    internal sealed record CapacityVm(
         double? UsedFraction,
         string? Free,
         string Summary);
 
-    public sealed record PreviewVm(
+    internal sealed record PreviewVm(
         int Generation,
         string? FileName,
         string? OriginalDirectory,
@@ -589,23 +589,23 @@ public static class StateProjection
     }
 
     /// <summary>What <see cref="ProjectRename"/> decided about one pane's rename editor.</summary>
-    public abstract record RenameView
+    internal abstract record RenameView
     {
         private protected RenameView()
         {
         }
 
         /// <summary>No editor in this pane: there is no rename, or it belongs to another pane.</summary>
-        public sealed record Hidden : RenameView;
+        internal sealed record Hidden : RenameView;
 
         /// <summary>
         /// The rename no longer matches the screen (its column now shows another folder, or its row is
         /// gone). Hide the editor and cancel <paramref name="Rename"/>.
         /// </summary>
-        public sealed record Stale(RenameState Rename) : RenameView;
+        internal sealed record Stale(RenameState Rename) : RenameView;
 
         /// <summary>Put the editor on row <paramref name="EntryIndex"/> of column <paramref name="ColumnIndex"/>.</summary>
-        public sealed record Shown(int ColumnIndex, int EntryIndex, string Label, string? Error) : RenameView;
+        internal sealed record Shown(int ColumnIndex, int EntryIndex, string Label, string? Error) : RenameView;
     }
 
     /// <summary>
@@ -679,10 +679,10 @@ public static class StateProjection
     /// <param name="Path">Shown in the path bar, above the status bar.</param>
     /// <param name="Hints">Keys worth knowing right now. Empty when there are none worth showing.</param>
     /// <param name="Summary">Entry count and marks.</param>
-    public sealed record StatusBarVm(string Path, string Hints, string Summary);
+    internal sealed record StatusBarVm(string Path, string Hints, string Summary);
 
     /// <summary>Which mode the bar in the path bar's place is showing.</summary>
-    public enum ModeBarKind
+    internal enum ModeBarKind
     {
         /// <summary>No mode: the path bar shows.</summary>
         Hidden,
@@ -705,7 +705,7 @@ public static class StateProjection
     /// <param name="Text">What the text box holds - the search text, or Leap's filter in this column.</param>
     /// <param name="Status">After the text box: <c>(2/5)</c>, <c>(0)</c>, <c>[regex]</c>, <c>(no match)</c>.</param>
     /// <param name="IsError">Draw <paramref name="Status"/> as a failure (red): nothing matches, or a bad pattern.</param>
-    public sealed record ModeBarVm(ModeBarKind Kind, string Prefix, string Text, string Status, bool IsError)
+    internal sealed record ModeBarVm(ModeBarKind Kind, string Prefix, string Text, string Status, bool IsError)
     {
         /// <summary>The bar when no mode is open.</summary>
         public static ModeBarVm Hidden { get; } = new(ModeBarKind.Hidden, string.Empty, string.Empty, string.Empty, false);
@@ -760,7 +760,7 @@ public static class StateProjection
     /// <param name="Rows">The rows that pass the filter, in order.</param>
     /// <param name="Selected">The highlighted row, or -1.</param>
     /// <param name="Count">How many pass of how many there are, e.g. <c>2 / 6</c>.</param>
-    public sealed record PickerVm(
+    internal sealed record PickerVm(
         string Title, string Text, IReadOnlyList<Zurari.Controls.ListPickerItem> Rows, int Selected, string Count);
 
     /// <summary>Projects the open picker, or <c>null</c> when none is open.</summary>

@@ -27,7 +27,7 @@ namespace Zurari.App;
 /// and only touching its bound properties via <see cref="PropertyChanged"/>, means the button the
 /// user is clicking is never pulled out from under the gesture.
 /// </remarks>
-public sealed class JobRowVm : INotifyPropertyChanged
+internal sealed class JobRowVm : INotifyPropertyChanged
 {
     private string description = string.Empty;
     private string detail = string.Empty;

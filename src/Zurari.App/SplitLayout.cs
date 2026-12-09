@@ -8,7 +8,7 @@ namespace Zurari.App;
 /// to bring back the last session, and what share of the height the splitter stands at. Static and
 /// pure, so tests exercise them directly instead of through a <c>MainWindow</c>.
 /// </summary>
-public static class SplitLayout
+internal static class SplitLayout
 {
     /// <summary>The smallest a ratio may be: the top pane keeps at least this share of the height.</summary>
     public const double MinRatio = 0.15;

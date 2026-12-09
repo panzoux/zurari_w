@@ -1140,7 +1140,7 @@ public sealed class WorkerRuntime : IDisposable
 
     /// <summary>Adds a header row and its contents, or nothing at all when the section is empty.</summary>
     private static void AppendSection(
-        ImmutableArray<Entry>.Builder builder, string group, string label, IReadOnlyList<Entry> rows)
+        ImmutableArray<Entry>.Builder builder, string group, string label, List<Entry> rows)
     {
         if (rows.Count == 0)
         {

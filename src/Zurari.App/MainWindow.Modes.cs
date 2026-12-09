@@ -14,7 +14,7 @@ namespace Zurari.App;
 /// text box reports what was typed, <see cref="KeyMap"/> names the keys a mode owns, and the bar is
 /// redrawn from <see cref="StateProjection.ProjectModeBar"/>.
 /// </summary>
-public sealed partial class MainWindow
+internal sealed partial class MainWindow
 {
     private static readonly Brush StatusBrush = new SolidColorBrush(Color.FromRgb(0x80, 0x80, 0x80));
 
