@@ -12,7 +12,7 @@ namespace Zurari.App;
 /// <see cref="KeyMap.ResolveConflictDialogKey"/> and <see cref="KeyMap.ResolveConflictRenameKey"/>,
 /// taken in <see cref="OnConflictPreviewKey"/> before anything else can see them.
 /// </summary>
-public sealed partial class MainWindow
+internal sealed partial class MainWindow
 {
     /// <summary>What the dialog showed last time: nothing, the question, or the new-name box.</summary>
     private (bool Shown, bool Renaming) shownConflict;

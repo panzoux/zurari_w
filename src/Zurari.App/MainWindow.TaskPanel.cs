@@ -10,7 +10,7 @@ namespace Zurari.App;
 /// (<see cref="StateProjection.ProjectTaskLog"/>) that grows downwards, newest at the bottom, with
 /// the running jobs (the <see cref="JobStripRows"/> rows) under it. Alt+T hides and shows it.
 /// </summary>
-public sealed partial class MainWindow
+internal sealed partial class MainWindow
 {
     private static readonly Brush LogDone = FrozenBrush(0x1E, 0x7B, 0x1E);
     private static readonly Brush LogPartial = FrozenBrush(0x9A, 0x60, 0x00);

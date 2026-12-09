@@ -803,7 +803,7 @@ internal static class StateProjection
     /// <param name="Detail">The highlighted row in full: paths, and why it failed or cannot be undone.</param>
     /// <param name="RowsFocused">The rows have the keys (otherwise the list of reports does).</param>
     /// <param name="Help">The window's own key line, at its bottom.</param>
-    public sealed record ReportVm(
+    internal sealed record ReportVm(
         string Title,
         string Counts,
         IReadOnlyList<Zurari.Controls.ReportListItem> Reports,
@@ -1052,7 +1052,7 @@ internal static class StateProjection
     /// <param name="Text">The name typed so far, while renaming.</param>
     /// <param name="Error">Why the typed name was refused, while it is still the one typed.</param>
     /// <param name="Help">The dialog's key line.</param>
-    public sealed record ConflictVm(
+    internal sealed record ConflictVm(
         bool Renaming, string Heading, string SourceLine, string DestLine, string SourceName, string Text, string? Error, string Help);
 
     /// <summary>Projects the same-name dialog, or <c>null</c> when no job is asking.</summary>
@@ -1099,7 +1099,7 @@ internal static class StateProjection
     }
 
     /// <summary>How a task-panel log line is coloured.</summary>
-    public enum TaskLogTone
+    internal enum TaskLogTone
     {
         /// <summary>Done, nothing left out.</summary>
         Done,
@@ -1114,7 +1114,7 @@ internal static class StateProjection
     /// <summary>One log line of the task panel.</summary>
     /// <param name="Text"><c>14:32 移動 4 件 → D:\test\b  完了 (上書き 1, 失敗 1)</c>.</param>
     /// <param name="Tone">Its colour.</param>
-    public sealed record TaskLogLine(string Text, TaskLogTone Tone);
+    internal sealed record TaskLogLine(string Text, TaskLogTone Tone);
 
     /// <summary>
     /// The task panel's log (7d, after rwf's task panel): for each kept report, oldest first so the

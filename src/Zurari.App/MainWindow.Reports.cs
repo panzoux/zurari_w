@@ -11,7 +11,7 @@ namespace Zurari.App;
 /// The operation report window of <see cref="MainWindow"/> (7d, Shift+L). Drawn from
 /// <see cref="StateProjection.ProjectReport"/>; <see cref="KeyMap.ResolveReportKey"/> names its keys.
 /// </summary>
-public sealed partial class MainWindow
+internal sealed partial class MainWindow
 {
     /// <summary>The window as <see cref="RenderReport"/> last drew it, to notice it opening or closing.</summary>
     private ReportViewState? shownReport;
