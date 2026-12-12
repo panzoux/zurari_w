@@ -520,6 +520,59 @@ public class SplitTests
         Assert.Equal(notice, next.Notice);
     }
 
+    /// <summary>
+    /// Both panes in D:\a, the top on b; the bottom one went to c and then left, so its focused column
+    /// is D:\ (on a) while D:\a beside it still shows its cursor on c.
+    /// </summary>
+    private static AppState WentLeftOf(string bottomCursor)
+    {
+        static Column Root() => new(
+            new Location.RealDirectory(@"D:\"), [new Entry("a", EntryKind.Directory)], Cursor: 0, Load: LoadState.Loaded);
+
+        static Column A(int cursor) => new(
+            new Location.RealDirectory(@"D:\a"),
+            [new Entry("b", EntryKind.Directory), new Entry("c", EntryKind.Directory), new Entry("n.txt", EntryKind.File)],
+            Cursor: cursor, Load: LoadState.Loaded);
+
+        var cursor = bottomCursor switch { "b" => 0, "c" => 1, _ => 2 };
+        var state = SplitWith(A(0), Root());
+        var bottom = state.Panes[1];
+        return state.WithPane(bottom with { Columns = [Root(), A(cursor)], FocusedColumn = 0 });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Already_in_the_destination_it_goes_into_the_folder_the_next_column_is_on(bool isMove)
+    {
+        var (next, effects) = Transition.Apply(WentLeftOf("c"), new Msg.CopyToOtherPane(isMove));
+
+        var job = Assert.Single(TestEffects.Of<Effect.RunFileJob>(effects));
+        Assert.Equal([@"D:\a\b"], job.Sources);
+        Assert.Equal(@"D:\a\c", job.DestDir);
+        Assert.Null(next.Notice);
+    }
+
+    [Theory]
+    [InlineData("b")]
+    [InlineData("n.txt")]
+    public void Already_in_the_destination_is_still_refused_when_the_next_column_is_on_the_source_or_a_file(string bottomCursor)
+    {
+        AssertRefused(WentLeftOf(bottomCursor), "同じフォルダー");
+    }
+
+    [Fact]
+    public void The_focused_columns_folder_comes_first_when_the_transfer_can_go_there()
+    {
+        // From elsewhere the same bottom pane means D:\a, the folder under its focused column's cursor.
+        var state = WentLeftOf("c");
+        state = state.WithPane(state.Panes[0] with { Columns = [Mixed(@"C:\src", cursor: 1)] });
+
+        var (_, effects) = Transition.Apply(state, new Msg.CopyToOtherPane(IsMove: false));
+
+        Assert.Equal(@"D:\a", Assert.Single(TestEffects.Of<Effect.RunFileJob>(effects)).DestDir);
+    }
+
     [Fact]
     public void Not_split_and_nowhere_to_offer_is_a_notice()
     {

@@ -59,7 +59,7 @@ ShellEffectExecutor (delete,  │      AppState.Reports (newest first, 10) ─�
 
 ## Status
 
-1286 tests, `scripts/check.ps1` green.
+1291 tests, `scripts/check.ps1` green.
 
 | | Item | Status | Commit |
 |---|---|---|---|
@@ -195,3 +195,10 @@ and `scripts/check.ps1` green; new Msgs go into `GenMsg`; no LINQ.
   (`Msg.CreateFolderAtCursor`): inside the folder or drive under the cursor, else in the column's
   folder; refused in the recycle bin. The status bar lists it. The cursor lands on the new folder, so
   F2 names it. Ctrl+Shift+N stays as it was. In sort mode Shift+K only closes the mode.
+- 2026-12-12: hands-on: `c` / `m` from `D:\a\b` with the other pane on `D:\a\c` was refused as the same
+  folder. The folder under the other cursor was already the destination (7a.8), but "the other cursor"
+  is its focused column's: after ← that is `D:\` on `a`, while the column beside it still shows `c`,
+  and an unfocused pane draws all its cursors in the same grey. Now, when the sources are already in
+  the destination, the folder under the next column's cursor is used instead; if that is a source, a
+  file or nothing, the refusal stays. A transfer that was already possible goes where it did. Open:
+  an unfocused pane does not show which column is its focused one.

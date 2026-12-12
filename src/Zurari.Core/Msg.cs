@@ -384,7 +384,8 @@ public abstract record Msg
     /// <c>c</c> / <c>m</c>. Copies (or moves, when <paramref name="IsMove"/>) the focused column's
     /// marked entries - or, with none marked, the entry under its cursor - into the other pane's
     /// "directory under the cursor": the folder the other cursor is on, else that column's own
-    /// location. With one pane, opens the destination picker (7c) instead. Refused with a notice when that directory is the
+    /// location. When the entries are already in that directory, the folder under the cursor of the
+    /// next column, which is showing it. With one pane, opens the destination picker (7c) instead. Refused with a notice when that directory is the
     /// drive list, or when it is one of the sources or inside one. Otherwise exactly
     /// <see cref="PasteRequested"/>.
     /// </summary>

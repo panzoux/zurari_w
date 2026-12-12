@@ -146,8 +146,38 @@ public static partial class Transition
             return (state with { Notice = CannotTransferHere }, NoEffects);
         }
 
+        // The sources are already there. The other pane's next column may be showing that very folder
+        // with its own cursor on a subfolder - which is what the user sees and means.
+        if (FilterDropSources(dest, sources).IsEmpty
+            && FolderUnderNextCursor(other) is { } shown
+            && CanReceiveAll(shown, sources))
+        {
+            dest = shown;
+        }
+
         return TransferTo(state, mine.FocusedRef, sources, dest, isMove);
     }
+
+    /// <summary>
+    /// The folder under the cursor of the column right of <paramref name="pane"/>'s focused one, or
+    /// <c>null</c>. Only a second choice, for a transfer that would otherwise be refused.
+    /// </summary>
+    /// <remarks>
+    /// After going left, the column that was left keeps its cursor on screen, and an unfocused pane
+    /// draws every column's cursor alike - so the pane looks pointed at that folder while its focused
+    /// column points at the parent.
+    /// </remarks>
+    private static string? FolderUnderNextCursor(Pane pane)
+    {
+        var next = pane.FocusedColumn + 1;
+        return next < pane.Columns.Length && pane.Columns[next] is { Location.FilesystemPath: not null } column
+            ? ChildOfCursor(column)?.FilesystemPath
+            : null;
+    }
+
+    /// <summary>Whether every one of <paramref name="sources"/> can go into <paramref name="dest"/>: none is it, holds it, or is already there.</summary>
+    private static bool CanReceiveAll(string dest, ImmutableArray<string> sources) =>
+        FilterDropSources(dest, sources).Length == sources.Length;
 
     /// <summary>
     /// Copies or moves <paramref name="sources"/> (taken from <paramref name="from"/>) into
