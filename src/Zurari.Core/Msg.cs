@@ -493,6 +493,12 @@ public abstract record Msg
     public sealed record CreateFolderRequested(ColumnRef At) : Msg;
 
     /// <summary>
+    /// Make a new folder where the cursor is (Shift+K): inside the folder the cursor is on, or, on a
+    /// file or in an empty column, in the column's own folder.
+    /// </summary>
+    public sealed record CreateFolderAtCursor(ColumnRef At) : Msg;
+
+    /// <summary>
     /// A folder was created. Re-reads the column and puts the cursor on it once its row arrives.
     /// </summary>
     public sealed record FolderCreated(ColumnRef At, Location Location, string Name) : Msg;

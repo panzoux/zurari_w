@@ -1040,7 +1040,7 @@ internal static class StateProjection
         var split = state.Panes.Length == 2
             ? "Tab 切替  c/m コピー/移動  o 同期  Shift+O 入替  Ctrl+W 閉じる"
             : "Ctrl+W 分割";
-        return $"/ 検索  F3 Leap    b ピン  h 履歴  Ctrl+L アドレス  Shift+L 操作レポート    S 並べ替え    Ctrl+Shift+. {hidden}    Ctrl+D ピン留め    - 他のウィンドウへ送る    {split}";
+        return $"/ 検索  F3 Leap    b ピン  h 履歴  Ctrl+L アドレス  Shift+L 操作レポート    Shift+K フォルダー作成    S 並べ替え    Ctrl+Shift+. {hidden}    Ctrl+D ピン留め    - 他のウィンドウへ送る    {split}";
     }
 
     /// <summary>The same-name dialog (7d), drawn by <see cref="Zurari.Controls.ConflictDialog"/>.</summary>

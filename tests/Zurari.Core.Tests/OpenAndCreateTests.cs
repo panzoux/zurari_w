@@ -79,6 +79,83 @@ public class OpenAndCreateTests
         Assert.Equal(new Effect.CreateFolder(Col(0), Here), Assert.Single(TestEffects.Of<Effect.CreateFolder>(effects)));
     }
 
+    [Fact]
+    public void At_the_cursor_on_a_folder_the_new_one_goes_inside_it_and_the_cursor_lands_there()
+    {
+        Location sub = new Location.RealDirectory(@"C:\here\sub");
+        var state = With(Here, new Entry("sub", EntryKind.Directory), new Entry("a.txt", EntryKind.File));
+
+        // The folder's column was not open yet, so it opens; the focus waits for the new row.
+        var (asked, effects) = Transition.Apply(state, new Msg.CreateFolderAtCursor(Col(0)));
+        Assert.Equal(new Effect.CreateFolder(Col(1), sub), Assert.Single(TestEffects.Of<Effect.CreateFolder>(effects)));
+        Assert.Equal(new Effect.ReadDirectory(Col(1), sub), Assert.Single(TestEffects.Of<Effect.ReadDirectory>(effects)));
+        Assert.Equal(sub, asked.Focused.Columns[1].Location);
+        Assert.Equal(0, asked.Focused.FocusedColumn);
+
+        // The first read may come back after the folder was made but without it: the cursor still waits.
+        var (created, _) = Transition.Apply(asked, new Msg.FolderCreated(Col(1), sub, "新しいフォルダー"));
+        var (early, _) = Transition.Apply(created, new Msg.DirectoryLoaded(Col(1), sub, []));
+        var (loaded, _) = Transition.Apply(
+            early, new Msg.DirectoryLoaded(Col(1), sub, [new Entry("x", EntryKind.Directory), new Entry("新しいフォルダー", EntryKind.Directory)]));
+
+        Assert.Equal(1, loaded.Focused.FocusedColumn);
+        Assert.Equal("新しいフォルダー", loaded.Focused.Columns[1].Entries[loaded.Focused.Columns[1].Cursor].Name);
+    }
+
+    [Fact]
+    public void At_the_cursor_the_open_column_of_the_folder_is_kept()
+    {
+        Location sub = new Location.RealDirectory(@"C:\here\sub");
+        var state = AppState.SinglePane(
+            [
+                new Column(Here, [new Entry("sub", EntryKind.Directory)], Cursor: 0, Load: LoadState.Loaded),
+                new Column(sub, [new Entry("old", EntryKind.Directory)], Cursor: 0, Load: LoadState.Loaded),
+            ],
+            focusedColumn: 0);
+
+        var (next, effects) = Transition.Apply(state, new Msg.CreateFolderAtCursor(Col(0)));
+
+        Assert.Equal(new Effect.CreateFolder(Col(1), sub), Assert.Single(TestEffects.Of<Effect.CreateFolder>(effects)));
+        Assert.Empty(TestEffects.Of<Effect.ReadDirectory>(effects));
+        Assert.Equal(LoadState.Loaded, next.Focused.Columns[1].Load);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void At_the_cursor_on_a_file_or_in_an_empty_folder_it_goes_in_the_column_itself(bool empty)
+    {
+        var state = empty
+            ? AppState.SinglePane([new Column(Here, [], Cursor: -1, Load: LoadState.Loaded)])
+            : With(Here, new Entry("a.txt", EntryKind.File));
+
+        var (_, effects) = Transition.Apply(state, new Msg.CreateFolderAtCursor(Col(0)));
+
+        Assert.Equal(new Effect.CreateFolder(Col(0), Here), Assert.Single(TestEffects.Of<Effect.CreateFolder>(effects)));
+    }
+
+    [Fact]
+    public void At_the_cursor_on_a_drive_it_goes_in_the_root_and_on_a_header_or_in_the_bin_it_is_refused()
+    {
+        var drive = With(Location.Drives.Instance, new Entry(@"D:\", EntryKind.Drive));
+        var (_, effects) = Transition.Apply(drive, new Msg.CreateFolderAtCursor(Col(0)));
+        Assert.Equal(
+            new Effect.CreateFolder(Col(1), new Location.RealDirectory(@"D:\")),
+            Assert.Single(TestEffects.Of<Effect.CreateFolder>(effects)));
+
+        AppState[] refused =
+        [
+            With(Location.Drives.Instance, new Entry("ドライブ", EntryKind.Header, Group: EntryGroups.Drives)),
+            With(Location.RecycleBin.Instance, new Entry(@"C:\$Recycle.Bin\S-1\$R1", EntryKind.Directory)),
+        ];
+        foreach (var state in refused)
+        {
+            var (next, none) = Transition.Apply(state, new Msg.CreateFolderAtCursor(Col(0)));
+            Assert.Empty(TestEffects.Of<Effect.CreateFolder>(none));
+            Assert.NotNull(next.Notice);
+        }
+    }
+
     /// <summary>
     /// The drive pane holds places rather than files, and the recycle bin is not somewhere to put
     /// things. Both say so instead of failing silently.

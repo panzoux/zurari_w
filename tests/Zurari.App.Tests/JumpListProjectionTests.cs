@@ -38,6 +38,17 @@ public class JumpListProjectionTests
     }
 
     [Fact]
+    public void Shift_K_makes_a_folder_at_the_cursor_and_the_status_bar_says_so()
+    {
+        var state = Browsing();
+        Assert.Equal(new Msg.CreateFolderAtCursor(state.Focused.FocusedRef), KeyMap.ResolveNormal(Key.K, ModifierKeys.Shift, state));
+        Assert.Contains("Shift+K フォルダー作成", StateProjection.ProjectStatusBar(state).Hints);
+
+        // Guessed among the sort letters, it only closes the mode.
+        Assert.Equal(new KeyMap.SortKeyOutcome.CloseAndSwallow(), KeyMap.ResolveSortMode(Key.K, ModifierKeys.Shift));
+    }
+
+    [Fact]
     public void B_h_shift_B_and_ctrl_L_are_the_jump_keys()
     {
         var state = Browsing();

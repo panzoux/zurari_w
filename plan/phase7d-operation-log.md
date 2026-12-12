@@ -59,7 +59,7 @@ ShellEffectExecutor (delete,  │      AppState.Reports (newest first, 10) ─�
 
 ## Status
 
-1280 tests, `scripts/check.ps1` green.
+1286 tests, `scripts/check.ps1` green.
 
 | | Item | Status | Commit |
 |---|---|---|---|
@@ -190,3 +190,8 @@ and `scripts/check.ps1` green; new Msgs go into `GenMsg`; no LINQ.
   スキップ v — reason / 失敗 z — reason / a folder's skips inside), then the summary with the counts
   (改名 counted too). Items are the selected top-level items; same-name files inside a copied folder
   show as the folder's "中の n 件はスキップ" / 上書き, not one by one.
+- 2026-12-12: hands-on: "cannot create a folder". It existed only as Ctrl+Shift+N, shown nowhere on
+  screen, and always in the column's own folder. Shift+K (rwf's key) now makes one where the cursor is
+  (`Msg.CreateFolderAtCursor`): inside the folder or drive under the cursor, else in the column's
+  folder; refused in the recycle bin. The status bar lists it. The cursor lands on the new folder, so
+  F2 names it. Ctrl+Shift+N stays as it was. In sort mode Shift+K only closes the mode.

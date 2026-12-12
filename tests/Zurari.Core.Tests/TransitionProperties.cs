@@ -181,6 +181,7 @@ public class TransitionProperties
         Gen.OneOfConst(SortMode.Name, SortMode.Extension, SortMode.Size, SortMode.Modified)
             .Select(m => (Msg)new Msg.SetSortDescending(m)),
         GenColumnRef.Select(r => (Msg)new Msg.CreateFolderRequested(r)),
+        GenColumnRef.Select(r => (Msg)new Msg.CreateFolderAtCursor(r)),
         GenColumnRef.Select(r => (Msg)new Msg.RenameRequested(r)),
         Gen.Const<Msg>(new Msg.RenameCancelled()),
         Gen.OneOfConst("a", "", "bad:name").Select(n => (Msg)new Msg.RenameSubmitted(n)),

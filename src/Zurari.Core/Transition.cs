@@ -246,6 +246,7 @@ public static partial class Transition
                 state.Rename is { } editing ? state with { Rename = editing with { Error = m.Error } } : state,
                 NoEffects),
             Msg.CreateFolderRequested m => CreateFolder(state, m.At),
+            Msg.CreateFolderAtCursor m => CreateFolderAtCursor(state, m.At),
             Msg.FolderCreated m => RereadColumn(state, m.At, m.Location, reveal: m.Name),
             // Each choice sort mode offers also ends it: the mode is one decision long.
             Msg.SetSortMode m => Rederive(
@@ -593,6 +594,32 @@ public static partial class Transition
         return column.Location is Location.RealDirectory
             ? (state, new Effect[] { new Effect.CreateFolder(at, column.Location) })
             : (state with { Notice = "ここにはフォルダーを作れません" }, NoEffects);
+    }
+
+    /// <summary>
+    /// Asks for a new folder inside the folder the cursor is on, or in the column's own folder when
+    /// the cursor is on a file or nothing. The folder's column is made sure to be open beside the
+    /// cursor, so the new row has somewhere to appear.
+    /// </summary>
+    /// <remarks>
+    /// A row in the recycle bin is refused even though its path is an ordinary directory: the bin is
+    /// not somewhere to put things, and neither is a folder lying in it.
+    /// </remarks>
+    private static (AppState, IReadOnlyList<Effect>) CreateFolderAtCursor(AppState state, ColumnRef at)
+    {
+        if (state.ColumnAt(at) is not { } column
+            || column.Location is Location.RecycleBin
+            || column.Cursor < 0
+            || column.Cursor >= column.Entries.Length
+            || column.Entries[column.Cursor] is not { Kind: EntryKind.Directory or EntryKind.Drive } entry
+            || ChildLocation(column, entry) is not Location.RealDirectory folder)
+        {
+            return CreateFolder(state, at);
+        }
+
+        var (opened, reads) = EnterDirectory(state, at, column.Cursor, focusChild: false, openFile: false);
+        var effects = new List<Effect>(reads) { new Effect.CreateFolder(at with { Index = at.Index + 1 }, folder) };
+        return (opened, effects);
     }
 
     /// <summary>

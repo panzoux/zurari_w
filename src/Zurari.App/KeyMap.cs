@@ -28,7 +28,7 @@ namespace Zurari.App;
 /// The plain letters claimed in normal mode are <c>S</c> (sort), <c>o</c>, <c>c</c> and <c>m</c>
 /// (the split: sync to, copy to and move to the other pane - with one pane, <c>c</c>/<c>m</c> ask where
 /// to), and <c>b</c> / <c>h</c> (the pins and the history, 7c). Shift+B pins the folder under the cursor
-/// like Ctrl+B, and Ctrl+L opens the address bar. Incremental search opens on <c>/</c> and
+/// like Ctrl+B, Shift+K makes a folder where the cursor is (rwf's key), and Ctrl+L opens the address bar. Incremental search opens on <c>/</c> and
 /// Leap on F3, as in zrr, and letters that mean nothing yet are left free. Ctrl+C / Ctrl+X / Ctrl+V are
 /// the clipboard's and are not touched by <c>c</c>.
 /// </para>
@@ -68,6 +68,7 @@ internal static class KeyMap
             (Key.H, ModifierKeys.None) => new Msg.OpenPicker(PickerKind.History),
             (Key.L, ModifierKeys.Control) => new Msg.BeginAddress(),
             (Key.L, ModifierKeys.Shift) => new Msg.OpenReports(),
+            (Key.K, ModifierKeys.Shift) => new Msg.CreateFolderAtCursor(state.Focused.FocusedRef),
             _ => null,
         };
     }
@@ -233,7 +234,7 @@ internal static class KeyMap
     }
 
     private static bool StartsJobOrDeletes(Key key, ModifierKeys modifiers) =>
-        ResolveNormal(key, modifiers, AppState.Initial) is Msg.CopyToOtherPane
+        ResolveNormal(key, modifiers, AppState.Initial) is Msg.CopyToOtherPane or Msg.CreateFolderAtCursor
         || (key == Key.Delete && modifiers is ModifierKeys.None or ModifierKeys.Shift)
         || (key == Key.V && modifiers == ModifierKeys.Control);
 
@@ -264,7 +265,7 @@ internal static class KeyMap
 
         /// <summary>
         /// Close the mode and do nothing else: the key's normal meaning would start a job or delete
-        /// (<c>c</c>/<c>m</c> copy or move, Delete, Ctrl+V).
+        /// (<c>c</c>/<c>m</c> copy or move, Shift+K, Delete, Ctrl+V).
         /// </summary>
         internal sealed record CloseAndSwallow : SortKeyOutcome;
     }
