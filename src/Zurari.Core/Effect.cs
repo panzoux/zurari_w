@@ -179,6 +179,9 @@ public abstract record Effect
     /// </summary>
     public sealed record SetPaneViews(ImmutableArray<ViewOptions> TopFirst) : Effect;
 
+    /// <summary>Remembers whether the preview is hidden, for the next launch.</summary>
+    public sealed record SetPreviewHidden(bool Hidden) : Effect;
+
     /// <summary>
     /// Remembers which sections of the drive pane are collapsed, so they come back that way.
     /// </summary>

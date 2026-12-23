@@ -53,6 +53,7 @@ internal static class KeyMap
             (Key.T, ModifierKeys.Alt) => new Msg.ToggleTaskPanel(),
             (Key.S, ModifierKeys.None) => new Msg.EnterSortMode(),
             (Key.OemPeriod, ModifierKeys.Control | ModifierKeys.Shift) => new Msg.ToggleHiddenFiles(),
+            (Key.V, ModifierKeys.Control | ModifierKeys.Shift) => new Msg.TogglePreview(),
             (Key.W, ModifierKeys.Control) => new Msg.ToggleSplit(),
             (Key.Tab, ModifierKeys.None or ModifierKeys.Shift) when state.Panes.Length == 2 =>
                 new Msg.FocusPane(state.Panes[1 - state.FocusedPane].Id),

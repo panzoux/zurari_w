@@ -53,6 +53,7 @@ internal static class EffectRouting
             Effect.SetPinned => EffectTarget.Runtime,
             Effect.SetCollapsedGroups => EffectTarget.Runtime,
             Effect.SetPaneViews => EffectTarget.Runtime,
+            Effect.SetPreviewHidden => EffectTarget.Runtime,
             Effect.MountImage => EffectTarget.Shell,
             Effect.OpenWithDefaultApp => EffectTarget.Shell,
             Effect.CreateFolder => EffectTarget.Runtime,

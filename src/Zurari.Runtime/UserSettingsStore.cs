@@ -24,6 +24,7 @@ namespace Zurari.Runtime;
 /// bottom entry is only read when the app starts with the split open, and by then opening it has
 /// rewritten it; a key-press reopen copies the focused pane's view instead.
 /// </param>
+/// <param name="PreviewHidden">Whether the preview was hidden (Ctrl+Shift+V).</param>
 public sealed record UserSettings(
     double? PreviewWidth = null,
     IReadOnlyList<string>? PinnedPaths = null,
@@ -34,7 +35,8 @@ public sealed record UserSettings(
     bool? ShowHidden = null,
     bool? SplitOpen = null,
     double? SplitRatio = null,
-    IReadOnlyList<PaneViewSettings>? PaneViews = null)
+    IReadOnlyList<PaneViewSettings>? PaneViews = null,
+    bool? PreviewHidden = null)
 {
     /// <summary>
     /// The stored per-position views. A file from before the split has none; its single set of

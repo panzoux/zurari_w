@@ -605,8 +605,8 @@ internal sealed partial class MainWindow : Window, IDisposable
     }
 
     /// <summary>
-    /// A preview splitter drag finished in <paramref name="sender"/>: mirror the width into the other
-    /// rows and store it (both panes share one preview width). The width comes from the sender, never
+    /// A preview splitter is being dragged in <paramref name="sender"/>: mirror the width into the other
+    /// rows as it moves, and store it once it ends (both panes share one preview width). The width comes from the sender, never
     /// read back from another row: a collapsed row's <c>ActualWidth</c> is 0.
     /// </summary>
     /// <remarks>
@@ -629,7 +629,10 @@ internal sealed partial class MainWindow : Window, IDisposable
             }
         }
 
-        settingsStore.Update(s => s with { PreviewWidth = width });
+        if (e.Finished)
+        {
+            settingsStore.Update(s => s with { PreviewWidth = width });
+        }
     }
 
     private static Msg ToCursorMsg(CursorMoveRequestedEventArgs e, ColumnRef at)
@@ -1264,6 +1267,10 @@ internal sealed partial class MainWindow : Window, IDisposable
     private void Render(AppState state)
     {
         ApplyLayout(state);
+        foreach (var view in rows)
+        {
+            view.ShowPreview(!state.PreviewHidden);
+        }
 
         // Render state.Panes[i] into row i. A row with no pane (the split is closed) is cleared in
         // DropGonePanes, below.

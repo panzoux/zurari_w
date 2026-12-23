@@ -573,6 +573,33 @@ public class SplitTests
         Assert.Equal(@"D:\a", Assert.Single(TestEffects.Of<Effect.RunFileJob>(effects)).DestDir);
     }
 
+    [Fact]
+    public void Hiding_the_preview_drops_both_panes_previews_and_showing_loads_them_again()
+    {
+        var state = SplitWith(Mixed(@"C:\src", cursor: 1), Mixed(@"D:\dst", cursor: 1));
+
+        var (hidden, hide) = Transition.Apply(state, new Msg.TogglePreview());
+        Assert.True(hidden.PreviewHidden);
+        Assert.True(Assert.Single(TestEffects.Of<Effect.SetPreviewHidden>(hide)).Hidden);
+        Assert.All(hidden.Panes, pane => Assert.Equal(PreviewKind.None, pane.Preview.Kind));
+
+        // Hidden, a cursor that comes onto a file reads nothing.
+        var at = hidden.Focused.FocusedRef;
+        var (moved, _) = Transition.Apply(hidden, new Msg.CursorTo(at, 0));
+        (moved, var back) = Transition.Apply(moved, new Msg.CursorTo(at, 1));
+        Assert.Empty(TestEffects.Of<Effect.LoadPreview>(back));
+
+        var (shown, show) = Transition.Apply(moved, new Msg.TogglePreview());
+        Assert.False(shown.PreviewHidden);
+        Assert.False(Assert.Single(TestEffects.Of<Effect.SetPreviewHidden>(show)).Hidden);
+        var loads = TestEffects.Of<Effect.LoadPreview>(show);
+        Assert.Equal([@"C:\src\f.txt", @"D:\dst\f.txt"], loads.ConvertAll(load => load.Path));
+
+        // Hidden again while they load: the reads are called off.
+        var (_, again) = Transition.Apply(shown, new Msg.TogglePreview());
+        Assert.Equal(2, TestEffects.Of<Effect.CancelPreview>(again).Count);
+    }
+
     /// <summary>What the screen frames is where the key sends: the same path when a job starts, nothing when it is refused.</summary>
     [Fact]
     public void The_current_destination_is_where_a_copy_goes_and_null_when_it_is_refused()

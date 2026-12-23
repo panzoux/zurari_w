@@ -998,6 +998,9 @@ public sealed record AppState
     /// <summary>The task panel at the bottom is hidden (Alt+T).</summary>
     public bool TaskPanelHidden { get; init; }
 
+    /// <summary>The preview is hidden in every pane (Ctrl+Shift+V). Nothing is loaded for it meanwhile.</summary>
+    public bool PreviewHidden { get; init; }
+
     /// <summary>The job the same-name dialog is asking for - the first one waiting - or <c>null</c>.</summary>
     public Job? AskingJob
     {

@@ -163,6 +163,7 @@ public class TransitionProperties
         Gen.OneOfConst("", "b.txt").Select(text => (Msg)new Msg.ConflictRenameTextChanged(text)),
         Gen.Bool.Select(submit => (Msg)new Msg.ConflictRenameEnd(submit)),
         Gen.Const<Msg>(new Msg.ToggleTaskPanel()),
+        Gen.Const<Msg>(new Msg.TogglePreview()),
         GenPath.Select(p => (Msg)new Msg.ExternalDirectoryChanged(p)),
         GenColumnRef.Select(r => (Msg)new Msg.PinFocusedLocation(r)),
         GenColumnRef.Select(r => (Msg)new Msg.PinEntryAtCursor(r)),

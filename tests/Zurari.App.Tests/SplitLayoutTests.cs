@@ -40,6 +40,15 @@ public class SplitLayoutTests
     }
 
     [Fact]
+    public void A_preview_hidden_last_time_is_hidden_before_anything_is_read()
+    {
+        var msgs = SplitLayout.StartupMsgs(new UserSettings(PreviewHidden: true), Top);
+
+        Assert.IsType<Msg.TogglePreview>(msgs[0]);
+        Assert.Equal(3, msgs.Count);
+    }
+
+    [Fact]
     public void An_open_split_with_one_stored_view_opens_the_bottom_pane_with_no_view_of_its_own()
     {
         var settings = new UserSettings(

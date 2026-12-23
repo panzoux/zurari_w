@@ -2,16 +2,21 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using Zurari.Controls;
 using Zurari.Core;
 
 namespace Zurari.App;
 
-/// <summary>The preview width a splitter drag ended on, read from the view that was dragged.</summary>
+/// <summary>The preview width a splitter drag has reached, read from the view that was dragged.</summary>
 /// <param name="width">The preview column's width in device-independent pixels.</param>
-internal sealed class PreviewWidthChangedEventArgs(double width) : EventArgs
+/// <param name="finished">The drag ended here; otherwise it is still going on.</param>
+internal sealed class PreviewWidthChangedEventArgs(double width, bool finished) : EventArgs
 {
+    /// <summary>Whether the drag ended here (the width to store) or is still going on.</summary>
+    public bool Finished { get; } = finished;
+
     /// <summary>The preview column's width in device-independent pixels.</summary>
     public double Width { get; } = width;
 }
@@ -64,18 +69,68 @@ internal partial class PaneView : UserControl
 
     /// <summary>
     /// The preview column's width, shared by both panes (MainWindow keeps them equal). Reads
-    /// <c>ActualWidth</c>, which is 0 while this row is collapsed: only ever read it from the view a
-    /// drag just happened in (see <see cref="PreviewWidthChanged"/>), never from "the other" one.
+    /// <c>ActualWidth</c>, which is 0 while this row is collapsed or the preview hidden: only ever
+    /// read it from the view a drag just happened in (see <see cref="PreviewWidthChanged"/>), never
+    /// from "the other" one. Set while the preview is hidden, it applies once it is shown.
     /// </summary>
     public double PreviewWidth
     {
         get => PreviewColumn.ActualWidth;
-        set => PreviewColumn.Width = new GridLength(value);
+        set
+        {
+            if (previewHidden)
+            {
+                shownPreviewWidth = new GridLength(value);
+            }
+            else
+            {
+                PreviewColumn.Width = new GridLength(value);
+            }
+        }
+    }
+
+    private bool previewHidden;
+
+    /// <summary>The preview column's width and minimum from before it was hidden, to put back.</summary>
+    private GridLength shownPreviewWidth;
+
+    private double shownPreviewMinWidth;
+
+    /// <summary>Shows or hides the preview and its splitter; hidden, the columns take the whole width.</summary>
+    public void ShowPreview(bool show)
+    {
+        if (show != previewHidden)
+        {
+            return;
+        }
+
+        if (show)
+        {
+            previewHidden = false;
+            PreviewColumn.MinWidth = shownPreviewMinWidth;
+            PreviewColumn.Width = shownPreviewWidth;
+        }
+        else
+        {
+            // A focused element that collapses leaves the keyboard nowhere.
+            if (PreviewPane.IsKeyboardFocusWithin)
+            {
+                Keyboard.Focus(Browser);
+            }
+
+            shownPreviewWidth = PreviewColumn.Width;
+            shownPreviewMinWidth = PreviewColumn.MinWidth;
+            PreviewColumn.MinWidth = 0;
+            PreviewColumn.Width = new GridLength(0);
+            previewHidden = true;
+        }
+
+        PreviewPane.Visibility = PreviewSplitter.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>
-    /// Raised when the preview splitter finishes a drag, carrying the new width, so MainWindow can
-    /// store it and mirror it into the other row.
+    /// Raised at every step of a preview splitter drag and when it finishes, carrying the new width,
+    /// so MainWindow can mirror it into the other row as it moves and store it at the end.
     /// </summary>
     public event EventHandler<PreviewWidthChangedEventArgs>? PreviewWidthChanged;
 
@@ -84,11 +139,21 @@ internal partial class PaneView : UserControl
 
     private void OnPreviewRetryClick(object sender, RoutedEventArgs e) => RetryRequested?.Invoke(this, EventArgs.Empty);
 
+    private void OnPreviewSplitterDragDelta(object sender, DragDeltaEventArgs e)
+    {
+        // GridSplitter's own (class) handler ran first, so the column already has the new length.
+        // Read from there: ActualWidth would need a layout pass at every step.
+        if (PreviewColumn.Width is { IsAbsolute: true } width)
+        {
+            PreviewWidthChanged?.Invoke(this, new PreviewWidthChangedEventArgs(width.Value, finished: false));
+        }
+    }
+
     private void OnPreviewSplitterDragCompleted(object sender, DragCompletedEventArgs e)
     {
         // The width is read from ActualWidth, so let the last drag delta's layout pass finish first.
         UpdateLayout();
-        PreviewWidthChanged?.Invoke(this, new PreviewWidthChangedEventArgs(PreviewWidth));
+        PreviewWidthChanged?.Invoke(this, new PreviewWidthChangedEventArgs(PreviewWidth, finished: true));
     }
 
     /// <summary>

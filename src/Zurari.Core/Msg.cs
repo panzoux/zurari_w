@@ -319,6 +319,9 @@ public abstract record Msg
     /// <summary>Alt+T: shows or hides the task panel at the bottom of the window.</summary>
     public sealed record ToggleTaskPanel : Msg;
 
+    /// <summary>Ctrl+Shift+V: shows or hides the preview, in every pane.</summary>
+    public sealed record TogglePreview : Msg;
+
     /// <summary>
     /// A <see cref="Zurari.Runtime.DirectoryWatcher"/> observed a filesystem change under
     /// <paramref name="Path"/> made outside zurari (e.g. a file pasted via Explorer). Marks

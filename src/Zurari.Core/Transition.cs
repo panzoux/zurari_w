@@ -25,17 +25,17 @@ public static partial class Transition
             // exist before (just opened) compares against nothing, so its child column and preview
             // are set up by the same code that keeps them current.
             var before = state.PaneOf(pane.Id);
-            if (ReferenceEquals(before, pane))
+            if (ReferenceEquals(before, pane) && state.PreviewHidden == remembered.PreviewHidden)
             {
                 // Nothing touched this pane, so there is nothing to reconcile. This is valid only
-                // because ReconcileChildColumn and ReconcilePreview read nothing but `before` and the
-                // pane itself, and return early when those agree. If either starts reading shared
+                // because ReconcileChildColumn and ReconcilePreview read nothing but `before`, the
+                // pane itself and PreviewHidden (checked above), and return early when those agree. If either starts reading shared
                 // state (CursorMemory, RevealTarget, Notice, ...), remove this skip.
                 continue;
             }
 
             result = ReconcileChildColumn(before, pane.Id, result.State, result.Effects);
-            result = ReconcilePreview(before, pane.Id, result.State, result.Effects);
+            result = ReconcilePreview(before, state.PreviewHidden, pane.Id, result.State, result.Effects);
         }
 
         return result;
@@ -207,6 +207,8 @@ public static partial class Transition
                 ? state with { ConflictRename = typing with { Text = m.Text } } : state, NoEffects),
             Msg.ConflictRenameEnd m => ConflictRenameEnd(state, m.Submit),
             Msg.ToggleTaskPanel => (state with { TaskPanelHidden = !state.TaskPanelHidden }, NoEffects),
+            Msg.TogglePreview => (
+                state with { PreviewHidden = !state.PreviewHidden }, [new Effect.SetPreviewHidden(!state.PreviewHidden)]),
             Msg.ExternalDirectoryChanged m => ExternalDirectoryChanged(state, m.Path),
             Msg.PinFocusedLocation m => PinFocusedLocation(state, m.At),
             Msg.PinEntryAtCursor m => PinEntryAtCursor(state, m.At),
@@ -1723,19 +1725,21 @@ public static partial class Transition
     /// sets <see cref="PreviewKind.Loading"/>, and appends <see cref="Effect.LoadPreview"/>; a
     /// change to none/directory/drive bumps the generation and resets to
     /// <see cref="PreviewKind.None"/> with no effect (any in-flight load for the old target is left
-    /// to arrive and be discarded by the generation mismatch). Reads only <c>before</c> and the pane
-    /// itself; <see cref="Apply"/> skips it for an untouched pane on that basis.
+    /// to arrive and be discarded by the generation mismatch). A hidden preview has no target, so
+    /// hiding clears it and showing loads the file under the cursor. Reads only <c>before</c>, the pane
+    /// itself and <see cref="AppState.PreviewHidden"/> (as it was, <paramref name="wasHidden"/>, and as
+    /// it is); <see cref="Apply"/> skips it for an untouched pane on that basis.
     /// </summary>
     private static (AppState, IReadOnlyList<Effect>) ReconcilePreview(
-        Pane? before, PaneId id, AppState state, IReadOnlyList<Effect> effects)
+        Pane? before, bool wasHidden, PaneId id, AppState state, IReadOnlyList<Effect> effects)
     {
         if (state.PaneOf(id) is not { } pane)
         {
             return (state, effects);
         }
 
-        var oldTarget = (before is null ? default : ResolveCursorFileTarget(before)).Path;
-        var (newTarget, originalPath, targetKind) = ResolveCursorFileTarget(pane);
+        var oldTarget = (before is null || wasHidden ? default : ResolveCursorFileTarget(before)).Path;
+        var (newTarget, originalPath, targetKind) = state.PreviewHidden ? default : ResolveCursorFileTarget(pane);
         if (string.Equals(oldTarget, newTarget, StringComparison.Ordinal))
         {
             return (state, effects);

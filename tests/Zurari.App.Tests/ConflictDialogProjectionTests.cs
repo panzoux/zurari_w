@@ -58,6 +58,10 @@ public class ConflictDialogProjectionTests
     public void Alt_T_hides_and_shows_the_task_panel()
     {
         Assert.Equal(new Msg.ToggleTaskPanel(), KeyMap.ResolveNormal(Key.T, ModifierKeys.Alt, AppState.Initial));
+        Assert.Equal(
+            new Msg.TogglePreview(),
+            KeyMap.ResolveNormal(Key.V, ModifierKeys.Control | ModifierKeys.Shift, AppState.Initial));
+        Assert.Null(KeyMap.ResolveNormal(Key.V, ModifierKeys.Control, AppState.Initial));
     }
 
     [Fact]

@@ -59,7 +59,7 @@ ShellEffectExecutor (delete,  │      AppState.Reports (newest first, 10) ─�
 
 ## Status
 
-1294 tests, `scripts/check.ps1` green.
+1300 tests, `scripts/check.ps1` green.
 
 | | Item | Status | Commit |
 |---|---|---|---|
@@ -211,3 +211,6 @@ and `scripts/check.ps1` green; new Msgs go into `GenMsg`; no LINQ.
 - 2026-12-23: hands-on: no blue frame with the other pane's cursor on a drive. `c` / `m` refused the
   drive list there; the drive or favorite under the cursor is now the destination, so it is framed
   too. The bin row, deleted folders and section headers are still refused.
+- 2026-12-23: hands-on: dragging one pane's preview splitter resized the other pane's preview only on
+  release; it now follows at every step (stored once, at the end). Ctrl+Shift+V hides / shows the
+  preview in both panes, is remembered, and while hidden nothing is loaded for it.

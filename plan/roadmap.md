@@ -12,7 +12,7 @@ Ctrl+W 分割 / Tab・Shift+Tab・クリックでフォーカス / Shift+O 入�
 ペインごとのプレビューと並べ替え、分割状態の保存。詳細は [phase7a-screen-split.md](phase7a-screen-split.md)。
 実機での手動確認(6d-4・6c-5)は 2026-09-19 に完了。6c-12(PDF/Office サムネイル)は TBD。
 並べ替えは `S` → `N`/`E`/`S`/`M`(Shift で降順、キーを押すとモードは閉じる。`S` + 同じキーをもう一度で反転)、`S D` でフォルダ優先、隠しファイルは `Ctrl+Shift+.`(6e.8)—
-1294 テスト green。
+1300 テスト green。
 進捗の詳細は Phase 6 計画の Status 表と Records を見ること。
 **この行のテスト数は `scripts/status.ps1` が書く。手で直さない** — check.ps1 が古いままの通過を拒否する
 **コンセプト**: zurari(TUI版, 別名 zrr)の multi-column UX を Windows GUI へ。
@@ -190,7 +190,7 @@ zurari_w に未実装のもの。影響度は日常操作への効き方。
 | 新規フォルダ作成 | Shift+K | 大 | Phase 6 |
 | リネーム | あり | 大 | Phase 6 |
 | **ドライブのプレビュー** | あり | 大 | Phase 6d.7(未着手) |
-| プレビュー on/off トグル | Shift+V | 中 | Phase 6 |
+| プレビュー on/off トグル | Shift+V | 中 | 実装済み(Ctrl+Shift+V、2026-12-23) |
 | カーソルメモリ(ディレクトリ毎に選択位置を記憶) | あり | 中 | Phase 6 |
 | リンク/ジャンクションの判別・リンク先表示・**循環防止** | あり | 中 | Phase 6 |
 | 拡張子ミスマッチ警告 | あり | 小 | Phase 6 |

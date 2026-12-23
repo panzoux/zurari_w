@@ -233,6 +233,28 @@ public class CollapsedSectionsTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Hiding_the_preview_is_remembered(bool hidden)
+    {
+        var dir = CreateTempDir();
+        try
+        {
+            var store = new UserSettingsStore(Path.Combine(dir, "cfg"));
+            var runtime = new WorkerRuntime(new ConcurrentQueue<Msg>().Enqueue, settings: store);
+
+            runtime.Submit(new Effect.SetPreviewHidden(hidden));
+            runtime.Dispose();
+
+            Assert.Equal(hidden, store.Load().PreviewHidden);
+        }
+        finally
+        {
+            TempDirectory.Delete(dir);
+        }
+    }
+
     [Fact]
     public void Saving_pane_views_records_whether_the_split_is_open()
     {
