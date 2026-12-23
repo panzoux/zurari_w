@@ -48,9 +48,13 @@ public sealed record EntryVm(
 /// One column (the contents of one directory). Immutable snapshot.
 /// <see cref="CursorIndex"/> is the highlighted row (-1 for none, e.g. empty dir);
 /// <see cref="IsFocused"/> marks the column that receives keyboard input.
+/// <see cref="IsActiveInUnfocusedPane"/> marks the column that will receive it once its pane has the
+/// focus, and <see cref="IsTransferTarget"/> the one whose cursor row a copy or move would go into.
 /// </summary>
 public sealed record ColumnVm(
     string Title,
     IReadOnlyList<EntryVm> Entries,
     int CursorIndex,
-    bool IsFocused);
+    bool IsFocused,
+    bool IsActiveInUnfocusedPane = false,
+    bool IsTransferTarget = false);

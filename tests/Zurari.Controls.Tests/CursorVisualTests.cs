@@ -365,6 +365,50 @@ public class CursorVisualTests
     }
 
     [StaFact]
+    public void An_unfocused_panes_column_has_a_grey_header_and_only_the_destination_row_a_blue_frame()
+    {
+        var columns = VirtualizationTests.MakeColumns(columnCount: 2, entryCount: 3, focused: -1);
+        var browser = new ColumnBrowser
+        {
+            Columns = [columns[0] with { IsActiveInUnfocusedPane = true }, columns[1] with { IsTransferTarget = true }],
+        };
+        using var host = new TestWindow(browser);
+        TestWindow.DoEvents();
+
+        Assert.Equal(CursorBrushes.Weak, HeaderBackground(browser, 0));
+        Assert.Equal(Colors.Transparent, ((SolidColorBrush)HeaderBackground(browser, 1)).Color);
+
+        var blue = (Color)ColorConverter.ConvertFromString("#FF3A86E0")!;
+        for (var column = 0; column < 2; column++)
+        {
+            var cursor = columns[column].CursorIndex;
+            for (var row = 0; row < 3; row++)
+            {
+                var item = (ListBoxItem)FindListBox(browser, column)!.ItemContainerGenerator.ContainerFromIndex(row);
+                Assert.Equal(column == 1 && row == cursor ? blue : Colors.Transparent, ((SolidColorBrush)item.BorderBrush).Color);
+            }
+        }
+
+        // The frame is laid over the row: it takes no room and leaves the weak cursor under it.
+        var framed = (ListBoxItem)FindListBox(browser, 1)!.ItemContainerGenerator.ContainerFromIndex(columns[1].CursorIndex);
+        var plain = (ListBoxItem)FindListBox(browser, 0)!.ItemContainerGenerator.ContainerFromIndex(columns[0].CursorIndex);
+        Assert.Equal(plain.ActualHeight, framed.ActualHeight);
+        Assert.Equal(CursorBrushes.Weak, framed.Background);
+    }
+
+    private static Brush HeaderBackground(ColumnBrowser browser, int column)
+    {
+        DependencyObject? node = FindListBox(browser, column);
+        while (node is not null and not ColumnView)
+        {
+            node = VisualTreeHelper.GetParent(node);
+        }
+
+        var view = Assert.IsType<ColumnView>(node);
+        return Assert.IsType<Border>(view.Template.FindName("HeaderBorder", view)).Background;
+    }
+
+    [StaFact]
     public void Directory_row_shows_chevron_and_file_row_does_not()
     {
         var entries = new[]

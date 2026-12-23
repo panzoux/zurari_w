@@ -71,6 +71,16 @@ public sealed class ColumnView : Control
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits));
 
     /// <summary>
+    /// Identifies the attached <c>IsTransferTarget</c> property (<see cref="ColumnVm.IsTransferTarget"/>),
+    /// inherited like <see cref="IsColumnFocusedProperty"/>: frames the column's cursor row.
+    /// </summary>
+    public static readonly DependencyProperty IsTransferTargetProperty = DependencyProperty.RegisterAttached(
+        "IsTransferTarget",
+        typeof(bool),
+        typeof(ColumnView),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits));
+
+    /// <summary>
     /// Identifies the attached <c>IsDropTarget</c> property, set on the <see cref="ColumnView"/>
     /// itself while an Explorer (or other app) drag is hovering over it with file data, so
     /// <c>Generic.xaml</c> can render a border highlight. Mirrors <see cref="IsColumnFocusedProperty"/>.
@@ -354,6 +364,20 @@ public sealed class ColumnView : Control
         obj.SetValue(IsColumnFocusedProperty, value);
     }
 
+    /// <summary>Gets the <see cref="IsTransferTargetProperty"/> attached value.</summary>
+    public static bool GetIsTransferTarget(DependencyObject obj)
+    {
+        ArgumentNullException.ThrowIfNull(obj);
+        return (bool)obj.GetValue(IsTransferTargetProperty);
+    }
+
+    /// <summary>Sets the <see cref="IsTransferTargetProperty"/> attached value.</summary>
+    public static void SetIsTransferTarget(DependencyObject obj, bool value)
+    {
+        ArgumentNullException.ThrowIfNull(obj);
+        obj.SetValue(IsTransferTargetProperty, value);
+    }
+
     /// <summary>Gets the <see cref="IsDropTargetProperty"/> attached value.</summary>
     public static bool GetIsDropTarget(DependencyObject obj)
     {
@@ -450,6 +474,7 @@ public sealed class ColumnView : Control
     {
         var column = Column;
         SetIsColumnFocused(this, column?.IsFocused ?? false);
+        SetIsTransferTarget(this, column?.IsTransferTarget ?? false);
 
         if (List is null)
         {

@@ -59,7 +59,7 @@ ShellEffectExecutor (delete,  │      AppState.Reports (newest first, 10) ─�
 
 ## Status
 
-1291 tests, `scripts/check.ps1` green.
+1294 tests, `scripts/check.ps1` green.
 
 | | Item | Status | Commit |
 |---|---|---|---|
@@ -202,3 +202,9 @@ and `scripts/check.ps1` green; new Msgs go into `GenMsg`; no LINQ.
   the destination, the folder under the next column's cursor is used instead; if that is a source, a
   file or nothing, the refusal stays. A transfer that was already possible goes where it did. Open:
   an unfocused pane does not show which column is its focused one.
+- 2026-12-23: the open point above, after a mock (user chose A+B). In an unfocused pane the focused
+  column's header is grey (`#E0E0E0`, the weak cursor's), and the row `c` / `m` would go into has a blue
+  frame (`#3A86E0`, the file-drag target's). The frame follows the real destination, not the focused
+  column, so it sits on the next column's row in the case above; no frame when the destination is a
+  column's own folder or the transfer would be refused. Keys and screen share one rule
+  (`Transition.CurrentTransferDestination`).

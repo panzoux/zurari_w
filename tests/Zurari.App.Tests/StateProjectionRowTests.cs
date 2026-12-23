@@ -53,6 +53,37 @@ public class StateProjectionRowTests
     }
 
     [Fact]
+    public void An_unfocused_pane_marks_its_own_column_and_the_row_a_copy_goes_into()
+    {
+        // The bottom pane went left from c: its own column is D:\, but b (already in D:\a) goes into c.
+        static Column A(int cursor) => new(
+            new Location.RealDirectory(@"D:\a"),
+            [new Entry("b", EntryKind.Directory), new Entry("c", EntryKind.Directory), new Entry("n.txt", EntryKind.File)],
+            Cursor: cursor, Load: LoadState.Loaded);
+
+        var root = new Column(
+            new Location.RealDirectory(@"D:\"), [new Entry("a", EntryKind.Directory)], Cursor: 0, Load: LoadState.Loaded);
+        var state = TwoPanes(A(0), root);
+        state = state.WithPane(state.Panes[1] with { Columns = [root, A(1)], FocusedColumn = 0 });
+
+        var top = StateProjection.Project(state, state.Panes[0]);
+        Assert.True(top[0].IsFocused);
+        Assert.False(top[0].IsActiveInUnfocusedPane || top[0].IsTransferTarget);
+
+        var bottom = StateProjection.Project(state, state.Panes[1]);
+        Assert.True(bottom[0].IsActiveInUnfocusedPane);
+        Assert.False(bottom[0].IsTransferTarget);
+        Assert.True(bottom[1].IsTransferTarget);
+        Assert.False(bottom[1].IsActiveInUnfocusedPane);
+
+        // From somewhere else it goes into a. Only the top pane changed, yet the bottom row must redraw.
+        var elsewhere = state.WithPane(state.Panes[0] with { Columns = [Listing(@"C:\x", "f")] });
+        Assert.True(StateProjection.Project(elsewhere, elsewhere.Panes[1])[0].IsTransferTarget);
+        Assert.NotEqual(
+            StateProjection.RenderKey(state, state.Panes[1]), StateProjection.RenderKey(elsewhere, elsewhere.Panes[1]));
+    }
+
+    [Fact]
     public void A_rename_is_shown_on_its_own_row_and_nowhere_else()
     {
         var state = TwoPanes(Listing(@"C:\a", "x.txt"), Listing(@"C:\b", "p.txt", "q.txt"));

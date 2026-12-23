@@ -25,6 +25,8 @@ internal static class StateProjection
     /// focused column), and <see cref="AppState.CutPending"/> (by array reference; it dims rows).
     /// It also covers an open search's matches (by array reference): they highlight rows, and typing
     /// a query that matches nothing changes them without touching the columns.
+    /// The transfer destination is in it because it depends on the other pane too: moving the cursor
+    /// there can move the frame here.
     /// Add to it whenever <see cref="Project"/> starts reading something else.
     /// The guard that compares keys is kept per screen row, not per pane, so the key also names the
     /// pane: a swap puts the other pane in the row, and that pane's untouched <c>Columns</c> array
@@ -36,7 +38,8 @@ internal static class StateProjection
         ArgumentNullException.ThrowIfNull(pane);
 
         return new RenderKeyValue(
-            pane.Id, pane.Columns, pane.FocusedColumn, pane.Id == state.Focused.Id, state.CutPending, pane.Search?.Matches ?? default);
+            pane.Id, pane.Columns, pane.FocusedColumn, pane.Id == state.Focused.Id, state.CutPending, pane.Search?.Matches ?? default,
+            TransferColumn(state, pane));
     }
 
     /// <summary>See <see cref="RenderKey"/>. Arrays compare by reference, which is the point.</summary>
@@ -46,12 +49,18 @@ internal static class StateProjection
         int FocusedColumn,
         bool PaneFocused,
         System.Collections.Immutable.ImmutableArray<string> CutPending,
-        System.Collections.Immutable.ImmutableArray<int> SearchMatches);
+        System.Collections.Immutable.ImmutableArray<int> SearchMatches,
+        int TransferColumn);
+
+    /// <summary>The column of <paramref name="pane"/> whose cursor row <c>c</c> / <c>m</c> would copy or move into, or -1.</summary>
+    private static int TransferColumn(AppState state, Pane pane) =>
+        pane.Id != state.Focused.Id && Transition.CurrentTransferDestination(state) is { Row: { } row } ? row.Index : -1;
 
     /// <summary>
     /// Projects every column of <paramref name="pane"/> into a <see cref="Controls.ColumnVm"/>.
     /// Only the focused pane's focused column is drawn as focused; an unfocused pane projects none,
-    /// so its cursor rows get the weak highlight unfocused columns already use (dimming).
+    /// so its cursor rows get the weak highlight unfocused columns already use (dimming). Its own
+    /// focused column is marked in grey instead, and the row a copy or move would go into is framed.
     /// <paramref name="iconResolver"/> is optional so callers without a shell (tests, headless
     /// runs) can omit it — entries then simply project with a <c>null</c> icon.
     /// </summary>
@@ -72,12 +81,17 @@ internal static class StateProjection
             : new HashSet<string>(state.CutPending, StringComparer.OrdinalIgnoreCase);
 
         var paneIsFocused = pane.Id == state.Focused.Id;
+        var transferColumn = TransferColumn(state, pane);
         var result = new Controls.ColumnVm[pane.Columns.Length];
         for (var i = 0; i < pane.Columns.Length; i++)
         {
             var matches = pane.Search is { } search && search.ColumnIndex == i ? search.Matches : default;
             result[i] = ProjectColumn(
-                pane.Columns[i], isFocused: paneIsFocused && i == pane.FocusedColumn, iconResolver, cutPending, cache, i, state.CutPending, matches);
+                pane.Columns[i], isFocused: paneIsFocused && i == pane.FocusedColumn, iconResolver, cutPending, cache, i, state.CutPending, matches) with
+            {
+                IsActiveInUnfocusedPane = !paneIsFocused && i == pane.FocusedColumn,
+                IsTransferTarget = i == transferColumn,
+            };
         }
 
         cache?.Trim(pane.Columns.Length);

@@ -140,40 +140,72 @@ public static partial class Transition
             return OpenDestinationPicker(state, mine.FocusedRef, sourceFolder, sources, isMove);
         }
 
-        var other = state.Panes[1 - state.FocusedPane];
-        if (DirectoryUnderCursor(other) is not { } dest)
-        {
-            return (state with { Notice = CannotTransferHere }, NoEffects);
-        }
-
-        // The sources are already there. The other pane's next column may be showing that very folder
-        // with its own cursor on a subfolder - which is what the user sees and means.
-        if (FilterDropSources(dest, sources).IsEmpty
-            && FolderUnderNextCursor(other) is { } shown
-            && CanReceiveAll(shown, sources))
-        {
-            dest = shown;
-        }
-
-        return TransferTo(state, mine.FocusedRef, sources, dest, isMove);
+        return DestinationIn(state.Panes[1 - state.FocusedPane], sources) is { } dest
+            ? TransferTo(state, mine.FocusedRef, sources, dest.Path, isMove)
+            : (state with { Notice = CannotTransferHere }, NoEffects);
     }
 
     /// <summary>
-    /// The folder under the cursor of the column right of <paramref name="pane"/>'s focused one, or
-    /// <c>null</c>. Only a second choice, for a transfer that would otherwise be refused.
+    /// Where <c>c</c> / <c>m</c> would put things right now, or <c>null</c> when they would not start a
+    /// job between the panes (one pane, nothing to act on, or a transfer that would be refused). The
+    /// screen marks this row, by the very rule the keys use.
+    /// </summary>
+    public static TransferDestination? CurrentTransferDestination(AppState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Panes.Length != 2 || state.Focused.FocusedColumnOrNull is not { } column)
+        {
+            return null;
+        }
+
+        var sources = column.PathsToActOn();
+        return !sources.IsEmpty
+            && DestinationIn(state.Panes[1 - state.FocusedPane], sources) is { } dest
+            && TransferRefusal(sources, dest.Path, isMove: false) is null
+                ? dest
+                : null;
+    }
+
+    /// <summary>
+    /// The folder in <paramref name="other"/> that <paramref name="sources"/> go to: the one under its
+    /// focused column's cursor, else that column's own (zrr's ResolvePaneDirectory) - except when the
+    /// sources are already there and the next column's cursor is on a folder that can take them.
+    /// <c>null</c> when the focused column is not itself a real directory (the drive list, the bin).
     /// </summary>
     /// <remarks>
-    /// After going left, the column that was left keeps its cursor on screen, and an unfocused pane
-    /// draws every column's cursor alike - so the pane looks pointed at that folder while its focused
-    /// column points at the parent.
+    /// <para>
+    /// Not simply the column's location: the path bar shows the folder under the cursor, and zrr
+    /// shipped a bug where copying went one level above what the screen said. But never descend from
+    /// a column that is not a real folder: a deleted folder in the bin looks like a directory, and a
+    /// drive row would make the drive list a destination, which Ctrl+V refuses too.
+    /// </para>
+    /// <para>
+    /// The exception: after going left, the column that was left keeps its cursor on screen, and that
+    /// is the folder the user sees and means.
+    /// </para>
     /// </remarks>
-    private static string? FolderUnderNextCursor(Pane pane)
+    private static TransferDestination? DestinationIn(Pane other, ImmutableArray<string> sources)
     {
-        var next = pane.FocusedColumn + 1;
-        return next < pane.Columns.Length && pane.Columns[next] is { Location.FilesystemPath: not null } column
-            ? ChildOfCursor(column)?.FilesystemPath
-            : null;
+        if (other.FocusedColumnOrNull is not { Location.FilesystemPath: { } own })
+        {
+            return null;
+        }
+
+        var first = FolderUnderCursor(other, other.FocusedColumn) ?? new TransferDestination(own, null);
+        return FilterDropSources(first.Path, sources).IsEmpty
+            && FolderUnderCursor(other, other.FocusedColumn + 1) is { } shown
+            && CanReceiveAll(shown.Path, sources)
+                ? shown
+                : first;
     }
+
+    /// <summary>The folder under the cursor of one real-directory column, or <c>null</c>.</summary>
+    private static TransferDestination? FolderUnderCursor(Pane pane, int index) =>
+        index < pane.Columns.Length
+            && pane.Columns[index] is { Location.FilesystemPath: not null } column
+            && ChildOfCursor(column) is { FilesystemPath: { } path }
+                ? new TransferDestination(path, pane.Ref(index))
+                : null;
 
     /// <summary>Whether every one of <paramref name="sources"/> can go into <paramref name="dest"/>: none is it, holds it, or is already there.</summary>
     private static bool CanReceiveAll(string dest, ImmutableArray<string> sources) =>
@@ -187,23 +219,31 @@ public static partial class Transition
     private static (AppState, IReadOnlyList<Effect>) TransferTo(
         AppState state, ColumnRef from, ImmutableArray<string> sources, string dest, bool isMove)
     {
+        if (TransferRefusal(sources, dest, isMove) is { } refusal)
+        {
+            return (state with { Notice = refusal }, NoEffects);
+        }
+
+        // `at` only checks that the source column still exists; the destination is destOverride.
+        return PasteRequested(state, from, sources, isMove, destOverride: dest);
+    }
+
+    /// <summary>Why <paramref name="sources"/> cannot go into <paramref name="dest"/>, or <c>null</c> when they can.</summary>
+    private static string? TransferRefusal(ImmutableArray<string> sources, string dest, bool isMove)
+    {
         foreach (var source in sources)
         {
             if (IsSameOrInside(dest, source))
             {
-                return (state with { Notice = "フォルダーをそれ自身の中へコピー・移動することはできません" }, NoEffects);
+                return "フォルダーをそれ自身の中へコピー・移動することはできません";
             }
         }
 
         // Everything already lives in the destination (normal right after `o`): PasteRequested would
         // drop it all without a word. Same-or-inside was refused above, so only the parent rule is left.
-        if (FilterDropSources(dest, sources).IsEmpty)
-        {
-            return (state with { Notice = (isMove ? "移動先" : "コピー先") + "が元と同じフォルダーです" }, NoEffects);
-        }
-
-        // `at` only checks that the source column still exists; the destination is destOverride.
-        return PasteRequested(state, from, sources, isMove, destOverride: dest);
+        return FilterDropSources(dest, sources).IsEmpty
+            ? (isMove ? "移動先" : "コピー先") + "が元と同じフォルダーです"
+            : null;
     }
 
     private const string CannotTransferHere = "ここにはコピー・移動できません";
@@ -225,32 +265,6 @@ public static partial class Transition
         return sources.IsEmpty ? (state, NoEffects) : (state, [new Effect.SendToWindow(sources)]);
     }
 
-    /// <summary>
-    /// zrr's ResolvePaneDirectory: the folder under <paramref name="pane"/>'s cursor, else its focused
-    /// column's own location. <c>null</c> when that column is not itself a real directory (the drive
-    /// list, the recycle bin).
-    /// </summary>
-    /// <remarks>
-    /// Not simply the column's location: the path bar shows the folder under the cursor, and zrr
-    /// shipped a bug where copying went one level above what the screen said. But never descend from
-    /// a column that is not a real folder: a deleted folder in the bin looks like a directory, and a
-    /// drive row would make the drive list a destination, which Ctrl+V refuses too.
-    /// </remarks>
-    private static string? DirectoryUnderCursor(Pane pane)
-    {
-        if (pane.FocusedColumnOrNull is not { Location.FilesystemPath: not null } column)
-        {
-            return null;
-        }
-
-        if (ChildOfCursor(column) is { FilesystemPath: { } child })
-        {
-            return child;
-        }
-
-        return column.Location.FilesystemPath;
-    }
-
     private static ImmutableArray<Entry> WithoutMarks(ImmutableArray<Entry> entries)
     {
         var cleared = ImmutableArray.CreateBuilder<Entry>(entries.Length);
@@ -262,3 +276,8 @@ public static partial class Transition
         return cleared.MoveToImmutable();
     }
 }
+
+/// <summary>Where <c>c</c> / <c>m</c> put things in the other pane.</summary>
+/// <param name="Path">The folder.</param>
+/// <param name="Row">The column whose cursor row is that folder, or <c>null</c> when it is a column's own folder.</param>
+public readonly record struct TransferDestination(string Path, ColumnRef? Row);

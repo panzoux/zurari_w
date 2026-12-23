@@ -573,6 +573,31 @@ public class SplitTests
         Assert.Equal(@"D:\a", Assert.Single(TestEffects.Of<Effect.RunFileJob>(effects)).DestDir);
     }
 
+    /// <summary>What the screen frames is where the key sends: the same path when a job starts, nothing when it is refused.</summary>
+    [Fact]
+    public void The_current_destination_is_where_a_copy_goes_and_null_when_it_is_refused()
+    {
+        (AppState State, int? Column)[] cases =
+        [
+            (SplitWith(Mixed(@"C:\src", cursor: 1), Mixed(@"D:\dst", cursor: 0)), 0),
+            (SplitWith(Mixed(@"C:\src", cursor: 1), Mixed(@"D:\dst", cursor: 1)), null),
+            (WentLeftOf("c"), 1),
+            (WentLeftOf("b"), null),
+            (SplitWith(Mixed(@"C:\src", cursor: 1), Mixed(@"C:\src", cursor: 1)), null),
+            (SplitWith(Mixed(@"C:\src", cursor: 0), Mixed(@"C:\src\sub", cursor: 0)), null),
+            (Browsing(), null),
+        ];
+
+        foreach (var (state, column) in cases)
+        {
+            var dest = Transition.CurrentTransferDestination(state);
+            var jobs = TestEffects.Of<Effect.RunFileJob>(Transition.Apply(state, new Msg.CopyToOtherPane(IsMove: false)).Effects);
+
+            Assert.Equal(jobs.Count > 0 ? jobs[0].DestDir : null, dest?.Path);
+            Assert.Equal(column, dest?.Row?.Index);
+        }
+    }
+
     [Fact]
     public void Not_split_and_nowhere_to_offer_is_a_notice()
     {
