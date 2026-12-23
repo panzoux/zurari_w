@@ -207,7 +207,7 @@ public abstract record Effect
     /// reports its folder with the file as the name to reveal; anything else
     /// <see cref="Msg.JumpFailed"/> carrying <paramref name="Path"/> as given.
     /// </summary>
-    public sealed record ResolveJump(PaneId Pane, string Path, string? BaseDirectory) : Effect;
+    public sealed record ResolveJump(PaneId Pane, string Path, string? BaseDirectory, bool Select = false) : Effect;
 
     /// <summary>
     /// Append <paramref name="Report"/> to the operation log file (7d), one line per row. Best effort:

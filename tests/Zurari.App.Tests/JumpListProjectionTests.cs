@@ -49,6 +49,29 @@ public class JumpListProjectionTests
     }
 
     [Fact]
+    public void Each_pane_has_its_own_path_and_the_top_panes_is_edited_on_top()
+    {
+        var one = Browsing();
+        Assert.Equal(@"C:\a.txt", StateProjection.ProjectStatusBar(one).Path);
+        Assert.Null(StateProjection.ProjectStatusBar(one).TopPath);
+        Assert.False(StateProjection.ProjectModeBar(Apply(one, new Msg.BeginPathEdit(one.Focused.Id))).OnTop);
+
+        // The bottom pane on the drive list; the paths stay put whichever pane has the focus.
+        var split = Apply(one, new Msg.ToggleSplit());
+        var bottom = split.Panes[1];
+        split = Apply(split, new Msg.FocusPane(bottom.Id), new Msg.FocusColumn(bottom.Ref(0)));
+        foreach (var pane in split.Panes)
+        {
+            var bar = StateProjection.ProjectStatusBar(Apply(split, new Msg.FocusPane(pane.Id)));
+            Assert.Equal(@"C:\a.txt", bar.TopPath);
+            Assert.Equal(@"C:\", bar.Path);
+        }
+
+        Assert.True(StateProjection.ProjectModeBar(Apply(split, new Msg.BeginPathEdit(split.Panes[0].Id))).OnTop);
+        Assert.False(StateProjection.ProjectModeBar(Apply(split, new Msg.BeginPathEdit(bottom.Id))).OnTop);
+    }
+
+    [Fact]
     public void B_h_shift_B_and_ctrl_L_are_the_jump_keys()
     {
         var state = Browsing();

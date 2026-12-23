@@ -250,6 +250,27 @@ public static partial class Transition
         return LeaveSortMode(state) with { Address = new AddressState(state.Focused.Id, folder) };
     }
 
+    private static AppState BeginPathEdit(AppState state, PaneId id)
+    {
+        if (!CanOpenOverlay(state) || state.PaneOf(id) is not { } pane)
+        {
+            return state;
+        }
+
+        var column = pane.FocusedColumnOrNull;
+        var path = column?.Location.FilesystemPath;
+        if (column is not null
+            && column.Cursor >= 0
+            && column.Cursor < column.Entries.Length
+            && column.Entries[column.Cursor] is { Kind: not EntryKind.Header } entry)
+        {
+            // A deleted file by where it came from, as the path is shown: its name in the bin means nothing.
+            path = entry.OriginalPath ?? column.PathOf(entry) ?? path;
+        }
+
+        return LeaveSortMode(state) with { Address = new AddressState(id, path ?? string.Empty, Select: true) };
+    }
+
     private static AppState AddressTextChanged(AppState state, string text)
     {
         if (state.Address is not { } address || string.Equals(address.Text, text, StringComparison.Ordinal))
@@ -274,7 +295,7 @@ public static partial class Transition
         }
 
         var baseDirectory = pane.FocusedColumnOrNull?.Location.FilesystemPath;
-        return (closed, [new Effect.ResolveJump(address.Pane, address.Text.Trim(), baseDirectory)]);
+        return (closed, [new Effect.ResolveJump(address.Pane, address.Text.Trim(), baseDirectory, address.Select)]);
     }
 
     // ---- Jumping -------------------------------------------------------------------------------
@@ -289,9 +310,13 @@ public static partial class Transition
     /// From the first column that differs on, columns load afresh, and each ancestor's cursor arrives
     /// through <see cref="AppState.CursorMemory"/>, which <c>DirectoryLoaded</c> applies to a column
     /// that has no cursor yet.
+    /// <para>
+    /// With <paramref name="select"/> the focus stays on the folder's own row, one column to the left,
+    /// unless that is a root the drive list has no row for (a share, a collapsed section).
+    /// </para>
     /// </remarks>
     private static (AppState, IReadOnlyList<Effect>) JumpResolved(
-        AppState state, PaneId id, string directory, string? revealName)
+        AppState state, PaneId id, string directory, string? revealName, bool select)
     {
         if (state.PaneOf(id) is null || Chain(directory) is not { } chain)
         {
@@ -351,7 +376,14 @@ public static partial class Transition
             reads.Add(new Effect.ReadDirectory(pane.Ref(i), location));
         }
 
-        var jumped = state.WithPane(pane with { Columns = columns.MoveToImmutable(), FocusedColumn = chain.Length - 1 });
+        var focused = chain.Length - 1;
+        if (select && revealName is null
+            && (chain.Length > 2 || IndexOfName(columns[0].Entries, chain[1].Name) >= 0))
+        {
+            focused--;
+        }
+
+        var jumped = state.WithPane(pane with { Columns = columns.MoveToImmutable(), FocusedColumn = focused });
         return (jumped with { InputMode = InputMode.Normal }, reads);
     }
 

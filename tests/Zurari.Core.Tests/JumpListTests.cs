@@ -267,6 +267,55 @@ public class JumpListTests
         Assert.Empty(effects);
     }
 
+    [Fact]
+    public void A_clicked_path_is_the_item_under_that_panes_cursor_and_enter_selects_what_is_typed()
+    {
+        var state = Apply(InUsers(), new Msg.BeginPathEdit(new PaneId(0)));
+        Assert.Equal(new AddressState(new PaneId(0), @"C:\Users\u", Select: true), state.Address);
+
+        var (_, effects) = Transition.Apply(state, new Msg.EndAddress(Submit: true));
+        Assert.True(Assert.Single(TestEffects.Of<Effect.ResolveJump>(effects)).Select);
+
+        // Already editing, or no such pane: nothing opens.
+        Assert.Same(state, Transition.Apply(state, new Msg.BeginPathEdit(new PaneId(0))).State);
+        Assert.Null(Apply(InUsers(), new Msg.BeginPathEdit(new PaneId(7))).Address);
+    }
+
+    [Theory]
+    [InlineData(@"C:\Users\Public", 2, "Public")]
+    [InlineData(@"C:\Users\u", 2, "u")]
+    [InlineData(@"C:\Windows", 1, "Windows")]
+    public void A_selecting_jump_puts_the_cursor_on_the_folder_and_shows_its_contents_beside_it(
+        string path, int focused, string cursor)
+    {
+        var state = Apply(InUsers(), new Msg.JumpResolved(new PaneId(0), path, null, Select: true));
+
+        Assert.Equal(focused, state.Focused.FocusedColumn);
+        Assert.Equal(cursor, state.Focused.Columns[focused].CursorName);
+        Assert.Equal(new Location.RealDirectory(path), state.Focused.Columns[focused + 1].Location);
+    }
+
+    [Fact]
+    public void A_selecting_jump_waits_for_the_parents_listing_and_enters_a_root_without_a_row()
+    {
+        var state = Apply(InUsers(), new Msg.JumpResolved(new PaneId(0), @"C:\Windows\Fonts\x", null, Select: true));
+        var parent = state.Focused.FocusedRef;
+        Assert.Equal(new Location.RealDirectory(@"C:\Windows\Fonts"), state.Focused.FocusedColumnOrNull!.Location);
+
+        state = Apply(state, new Msg.DirectoryLoaded(
+            parent, new Location.RealDirectory(@"C:\Windows\Fonts"), [Dir("a"), Dir("x")]));
+        Assert.Equal("x", state.Focused.FocusedColumnOrNull!.CursorName);
+        Assert.Equal(new Location.RealDirectory(@"C:\Windows\Fonts\x"), state.Focused.Columns[parent.Index + 1].Location);
+
+        // A drive's own row takes the cursor.
+        state = Apply(InUsers(), new Msg.JumpResolved(new PaneId(0), @"D:\", null, Select: true));
+        Assert.Equal((0, @"D:\"), (state.Focused.FocusedColumn, state.Focused.Columns[0].CursorName));
+
+        // The drive list here has no Q:\ row, so the cursor cannot stand on it.
+        state = Apply(InUsers(), new Msg.JumpResolved(new PaneId(0), @"Q:\", null, Select: true));
+        Assert.Equal(new Location.RealDirectory(@"Q:\"), state.Focused.FocusedColumnOrNull!.Location);
+    }
+
     // ---- Jumping -------------------------------------------------------------------------------
 
     [Fact]

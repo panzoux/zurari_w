@@ -35,6 +35,13 @@ public sealed class JumpResolverTests : IDisposable
     [Fact]
     public void A_file_resolves_to_its_folder_with_the_file_to_reveal()
     {
+        // Asked to select: the answer says so, except for a hidden folder, which may have no row.
+        var folder = Path.Combine(root, "Alpha");
+        Assert.True(Assert.IsType<Msg.JumpResolved>(JumpResolver.Resolve(new Effect.ResolveJump(Pane, folder, null, Select: true))).Select);
+        var hidden = Directory.CreateDirectory(Path.Combine(root, "Hidden"));
+        hidden.Attributes |= FileAttributes.Hidden;
+        Assert.False(Assert.IsType<Msg.JumpResolved>(JumpResolver.Resolve(new Effect.ResolveJump(Pane, hidden.FullName, null, Select: true))).Select);
+
         var resolved = Assert.IsType<Msg.JumpResolved>(Resolve(Path.Combine(root, "alpha", "note.txt")));
 
         Assert.Equal(Path.Combine(root, "Alpha"), resolved.Directory);

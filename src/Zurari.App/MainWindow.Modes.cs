@@ -10,7 +10,7 @@ namespace Zurari.App;
 
 /// <summary>
 /// The mode bar of <see cref="MainWindow"/>: the text box a <c>/</c> search or a Leap is typed into,
-/// in the path bar's place. Mirrors <c>Transition.Modes.cs</c> in Core. Nothing is decided here: the
+/// in the path bar's place, and the paths a click turns into an address box. Mirrors <c>Transition.Modes.cs</c> in Core. Nothing is decided here: the
 /// text box reports what was typed, <see cref="KeyMap"/> names the keys a mode owns, and the bar is
 /// redrawn from <see cref="StateProjection.ProjectModeBar"/>.
 /// </summary>
@@ -21,7 +21,7 @@ internal sealed partial class MainWindow
     private static readonly Brush ErrorBrush = Brushes.Red;
 
     /// <summary>The mode <see cref="RenderModeBar"/> last drew, to notice one opening or closing.</summary>
-    private StateProjection.ModeBarKind shownMode;
+    private (StateProjection.ModeBarKind Kind, bool OnTop) shownMode;
 
     /// <summary>
     /// Set while <see cref="RenderModeBar"/> writes the text box, so the <c>TextChanged</c> that write
@@ -33,20 +33,23 @@ internal sealed partial class MainWindow
     {
         var bar = StateProjection.ProjectModeBar(state);
         var open = bar.Kind != StateProjection.ModeBarKind.Hidden;
-        PathBarText.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
-        ModeBar.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        var box = bar.OnTop ? TopPathBox : ModeBox;
+        PathBarText.Visibility = open && !bar.OnTop ? Visibility.Collapsed : Visibility.Visible;
+        ModeBar.Visibility = open && !bar.OnTop ? Visibility.Visible : Visibility.Collapsed;
+        TopPathText.Visibility = open && bar.OnTop ? Visibility.Collapsed : Visibility.Visible;
+        TopPathBox.Visibility = open && bar.OnTop ? Visibility.Visible : Visibility.Collapsed;
         ModePrefix.Text = bar.Prefix;
         ModeStatus.Text = bar.Status;
         ModeStatus.Foreground = bar.IsError ? ErrorBrush : StatusBrush;
 
         // Written only when it differs: rewriting what was just typed would move the caret.
-        if (!string.Equals(ModeBox.Text, bar.Text, StringComparison.Ordinal))
+        if (!string.Equals(box.Text, bar.Text, StringComparison.Ordinal))
         {
             syncingModeBox = true;
             try
             {
-                ModeBox.Text = bar.Text;
-                ModeBox.CaretIndex = bar.Text.Length;
+                box.Text = bar.Text;
+                box.CaretIndex = bar.Text.Length;
             }
             finally
             {
@@ -54,31 +57,55 @@ internal sealed partial class MainWindow
             }
         }
 
-        if (bar.Kind == shownMode)
+        if (shownMode == (bar.Kind, bar.OnTop))
         {
             return;
         }
 
-        shownMode = bar.Kind;
+        shownMode = (bar.Kind, bar.OnTop);
         if (open)
         {
             // After the key that opened the mode has finished being handled, so that key is never
-            // typed into the box it opened. The address starts as the current folder, all selected,
-            // so typing replaces it (Explorer's Ctrl+L).
+            // typed into the box it opened. The address starts all selected, so typing replaces it
+            // (Explorer's Ctrl+L) and Ctrl+C copies it.
             var selectAll = bar.Kind == StateProjection.ModeBarKind.Address;
             Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
             {
-                Keyboard.Focus(ModeBox);
+                Keyboard.Focus(box);
                 if (selectAll)
                 {
-                    ModeBox.SelectAll();
+                    box.SelectAll();
                 }
             });
         }
-        else if (ModeBox.IsKeyboardFocusWithin)
+        else if (ModeBox.IsKeyboardFocusWithin || TopPathBox.IsKeyboardFocusWithin)
         {
             FocusRow(state.FocusedPane);
         }
+    }
+
+    /// <summary>A click on a path - the top pane's between the panes, or the one at the bottom - opens it for editing.</summary>
+    private void OnPathMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        // The path bar is outside what a dialog covers, but the dialog still has the keyboard. A click
+        // inside the open box is the box's own.
+        var state = loop.State;
+        if (state.Picker is not null || state.ReportView is not null || state.AskingJob is not null
+            || e.OriginalSource is not System.Windows.Controls.TextBlock and not System.Windows.Controls.Grid)
+        {
+            return;
+        }
+
+        // The keyboard goes to that pane first: whatever box was open closes the way it does on any
+        // click elsewhere, and the pane becomes the focused one.
+        var row = ReferenceEquals(((FrameworkElement)sender).Parent, TopPathBar) ? 0 : state.Panes.Length - 1;
+        Keyboard.Focus(rows[row].ColumnBrowser);
+        if (PaneInRow(row) is { } pane)
+        {
+            Dispatch(new Msg.BeginPathEdit(pane));
+        }
+
+        e.Handled = true;
     }
 
     private void OnModeBoxTextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
@@ -91,7 +118,7 @@ internal sealed partial class MainWindow
         var pane = loop.State.Focused;
         if (loop.State.Address is not null)
         {
-            Dispatch(new Msg.AddressTextChanged(ModeBox.Text));
+            Dispatch(new Msg.AddressTextChanged(((System.Windows.Controls.TextBox)sender).Text));
         }
         else if (pane.Search is not null)
         {

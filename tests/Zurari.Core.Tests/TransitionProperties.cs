@@ -224,13 +224,15 @@ public class TransitionProperties
         Gen.Const<Msg>(new Msg.PickerConfirm()),
         Gen.Const<Msg>(new Msg.PickerCancel()),
         Gen.Const<Msg>(new Msg.BeginAddress()),
+        GenPaneId.Select(p => (Msg)new Msg.BeginPathEdit(p)),
         Gen.OneOfConst("", @"C:\a", "rel", "  ").Select(t => (Msg)new Msg.AddressTextChanged(t)),
         GenIsMove.Select(b => (Msg)new Msg.EndAddress(b)),
         Gen.Select(
                 GenPaneId,
                 Gen.OneOfConst(@"C:\", @"C:\a", @"C:\a\b", @"\\srv\share\x", "", "relative"),
-                Gen.OneOfConst<string?>(null, "a", "x.txt"))
-            .Select(t => (Msg)new Msg.JumpResolved(t.Item1, t.Item2, t.Item3)),
+                Gen.OneOfConst<string?>(null, "a", "x.txt"),
+                GenIsMove)
+            .Select(t => (Msg)new Msg.JumpResolved(t.Item1, t.Item2, t.Item3, t.Item4)),
         GenPath.Select(p => (Msg)new Msg.JumpFailed(p, "not found")),
         Gen.Select(
                 Gen.OneOfConst(OperationKind.Copy, OperationKind.Move, OperationKind.Delete, OperationKind.Rename),

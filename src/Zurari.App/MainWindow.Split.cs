@@ -62,6 +62,8 @@ internal sealed partial class MainWindow
             BottomRow.MinHeight = PaneMinHeight;
             BottomRow.Height = new GridLength(1 - splitRatio, GridUnitType.Star);
             PaneSplitter.Visibility = Visibility.Visible;
+            TopPathBar.Visibility = Visibility.Visible;
+            TopPane.Margin = new Thickness(0, 8, 0, 2);
             BottomPane.Visibility = Visibility.Visible;
         }
         else
@@ -74,6 +76,8 @@ internal sealed partial class MainWindow
             }
 
             PaneSplitter.Visibility = Visibility.Collapsed;
+            TopPathBar.Visibility = Visibility.Collapsed;
+            TopPane.Margin = new Thickness(0, 8, 0, 8);
             BottomPane.Visibility = Visibility.Collapsed;
             BottomRow.MinHeight = 0;
             BottomRow.Height = new GridLength(0);

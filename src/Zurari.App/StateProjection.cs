@@ -690,10 +690,11 @@ internal static class StateProjection
     /// The path bar and status bar: the full path of what the cursor is on, key hints for the mode
     /// the app is in, and the counts that used to share one line with the path.
     /// </summary>
-    /// <param name="Path">Shown in the path bar, above the status bar.</param>
+    /// <param name="Path">Shown in the path bar, above the status bar: the bottom pane's while split.</param>
     /// <param name="Hints">Keys worth knowing right now. Empty when there are none worth showing.</param>
-    /// <param name="Summary">Entry count and marks.</param>
-    internal sealed record StatusBarVm(string Path, string Hints, string Summary);
+    /// <param name="Summary">Entry count and marks, for the focused pane.</param>
+    /// <param name="TopPath">The path between the panes, the top pane's; <c>null</c> with one pane.</param>
+    internal sealed record StatusBarVm(string Path, string Hints, string Summary, string? TopPath = null);
 
     /// <summary>Which mode the bar in the path bar's place is showing.</summary>
     internal enum ModeBarKind
@@ -719,7 +720,9 @@ internal static class StateProjection
     /// <param name="Text">What the text box holds - the search text, or Leap's filter in this column.</param>
     /// <param name="Status">After the text box: <c>(2/5)</c>, <c>(0)</c>, <c>[regex]</c>, <c>(no match)</c>.</param>
     /// <param name="IsError">Draw <paramref name="Status"/> as a failure (red): nothing matches, or a bad pattern.</param>
-    internal sealed record ModeBarVm(ModeBarKind Kind, string Prefix, string Text, string Status, bool IsError)
+    /// <param name="OnTop">Typed into the top pane's path line instead: the address of that pane, while split.</param>
+    internal sealed record ModeBarVm(
+        ModeBarKind Kind, string Prefix, string Text, string Status, bool IsError, bool OnTop = false)
     {
         /// <summary>The bar when no mode is open.</summary>
         public static ModeBarVm Hidden { get; } = new(ModeBarKind.Hidden, string.Empty, string.Empty, string.Empty, false);
@@ -733,7 +736,9 @@ internal static class StateProjection
 
         if (state.Address is { } address)
         {
-            return new ModeBarVm(ModeBarKind.Address, "アドレス", address.Text, string.Empty, IsError: false);
+            return new ModeBarVm(
+                ModeBarKind.Address, "アドレス", address.Text, string.Empty, IsError: false,
+                OnTop: state.Panes.Length == 2 && address.Pane == state.Panes[0].Id);
         }
 
         if (pane.Search is { } search)
@@ -947,8 +952,14 @@ internal static class StateProjection
             return new StatusBarVm(string.Empty, string.Empty, string.Empty);
         }
 
-        return new StatusBarVm(PathBarText(column), HintsFor(state), Summarize(state, column));
+        return new StatusBarVm(
+            PathOf(state.Panes[^1]),
+            HintsFor(state),
+            Summarize(state, column),
+            state.Panes.Length == 2 ? PathOf(state.Panes[0]) : null);
     }
+
+    private static string PathOf(Pane pane) => pane.FocusedColumnOrNull is { } column ? PathBarText(column) : string.Empty;
 
     private const string DrivesLabel = "ドライブ";
 

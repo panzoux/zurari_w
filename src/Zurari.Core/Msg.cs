@@ -603,6 +603,12 @@ public abstract record Msg
     /// </summary>
     public sealed record BeginAddress : Msg;
 
+    /// <summary>
+    /// A click on <paramref name="Pane"/>'s path: opens the address bar for that pane on the path of
+    /// the item under its cursor (<see cref="AddressState.Select"/>). Ignored like <see cref="OpenPicker"/>.
+    /// </summary>
+    public sealed record BeginPathEdit(PaneId Pane) : Msg;
+
     /// <summary>The address bar now holds <paramref name="Text"/>.</summary>
     public sealed record AddressTextChanged(string Text) : Msg;
 
@@ -618,7 +624,7 @@ public abstract record Msg
     /// and focuses it, with the cursor on <paramref name="RevealName"/> when a file was asked for.
     /// Ignored for a pane that no longer exists.
     /// </summary>
-    public sealed record JumpResolved(PaneId Pane, string Directory, string? RevealName) : Msg;
+    public sealed record JumpResolved(PaneId Pane, string Directory, string? RevealName, bool Select = false) : Msg;
 
     /// <summary>
     /// A <see cref="Effect.ResolveJump"/> for <paramref name="Path"/> (as asked) found nothing. A

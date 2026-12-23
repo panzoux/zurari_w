@@ -105,5 +105,12 @@ public sealed record PickerState(PaneId Pane, PickerKind Kind, ImmutableArray<Pi
     }
 }
 
-/// <summary>The address bar (Ctrl+L) being typed: the text, and the pane a jump goes to.</summary>
-public sealed record AddressState(PaneId Pane, string Text);
+/// <summary>The address bar (Ctrl+L, or a click on a pane's path) being typed.</summary>
+/// <param name="Pane">The pane a jump goes to.</param>
+/// <param name="Text">The text so far.</param>
+/// <param name="Select">
+/// Opened from a pane's path, which is that of the item under the cursor: Enter puts the cursor on
+/// the folder typed instead of going into it, so the path shown afterwards is the one typed - and
+/// that folder is where <c>c</c> / <c>m</c> from the other pane go.
+/// </param>
+public sealed record AddressState(PaneId Pane, string Text, bool Select = false);

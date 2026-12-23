@@ -59,7 +59,7 @@ ShellEffectExecutor (delete,  │      AppState.Reports (newest first, 10) ─�
 
 ## Status
 
-1300 tests, `scripts/check.ps1` green.
+1306 tests, `scripts/check.ps1` green.
 
 | | Item | Status | Commit |
 |---|---|---|---|
@@ -214,3 +214,9 @@ and `scripts/check.ps1` green; new Msgs go into `GenMsg`; no LINQ.
 - 2026-12-23: hands-on: dragging one pane's preview splitter resized the other pane's preview only on
   release; it now follows at every step (stored once, at the end). Ctrl+Shift+V hides / shows the
   preview in both panes, is remembered, and while hidden nothing is loaded for it.
+- 2026-12-23: hands-on: the wide gap between the panes held nothing (two 8px margins and the 6px
+  splitter). It now has the top pane's path; the path bar at the bottom is the bottom pane's while
+  split (it used to follow the focus). A click on either turns it into a text box, all selected:
+  Ctrl+C copies, Enter puts the cursor on what was typed. On, not into: a folder typed in the other
+  pane is then its path, its framed row and where `c` / `m` go. A hidden folder, or a root with no
+  row, is entered instead. Ctrl+L still goes into the folder.

@@ -5,7 +5,8 @@
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
     </UserControl.Resources>
-        <Grid Margin="8">
+        <!-- The space above and below is MainWindow's (ApplyLayout): it differs between the rows. -->
+        <Grid Margin="8,0">
             <Grid.ColumnDefinitions>
                 <!-- MinWidth on both sides keeps the splitter from pushing either the columns or
                      the preview out of the window; the star column absorbs window resizes. -->

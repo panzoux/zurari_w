@@ -1303,6 +1303,7 @@ internal sealed partial class MainWindow : Window, IDisposable
 
         var statusBar = StateProjection.ProjectStatusBar(state);
         PathBarText.Text = statusBar.Path;
+        TopPathText.Text = statusBar.TopPath ?? string.Empty;
         StatusHints.Text = statusBar.Hints;
         StatusSummary.Text = statusBar.Summary;
         NoticeText.Text = state.Notice ?? string.Empty;

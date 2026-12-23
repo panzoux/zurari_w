@@ -56,7 +56,12 @@ public static class JumpResolver
         {
             if (Directory.Exists(full))
             {
-                return new Msg.JumpResolved(effect.Pane, RealCase(full), RevealName: null);
+                // A hidden folder may have no row to put the cursor on, and another row must not
+                // stand in for it: go into it instead.
+                var select = effect.Select
+                    && (Path.GetDirectoryName(full) is null
+                        || (File.GetAttributes(full) & (FileAttributes.Hidden | FileAttributes.System)) == 0);
+                return new Msg.JumpResolved(effect.Pane, RealCase(full), RevealName: null, select);
             }
 
             if (File.Exists(full) && Path.GetDirectoryName(full) is { } folder)

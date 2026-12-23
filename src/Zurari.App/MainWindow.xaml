@@ -39,11 +39,13 @@
             <TextBlock x:Name="NoticeText" Foreground="#FFC00000" FontWeight="SemiBold"
                        TextTrimming="CharacterEllipsis" />
         </Border>
-        <!-- Path bar: the full path of what the cursor is on. While a / search or a Leap is open the
+        <!-- Path bar: the full path of what the cursor is on, in the bottom pane while split (the top
+             pane's is between the panes). A click turns it into a text box. While a / search or a Leap is open the
              mode bar takes its place (7b): a prefix (/ or LEAP and the trail), a real text box - so IME
              and Backspace work as anywhere else - and the match count. MainWindow.Modes.cs drives it. -->
-        <Border DockPanel.Dock="Bottom" BorderBrush="#FFB0B0B0" BorderThickness="0,1,0,0" Padding="6,2">
-            <Grid>
+        <Border x:Name="PathBar" DockPanel.Dock="Bottom" BorderBrush="#FFB0B0B0" BorderThickness="0,1,0,0" Padding="6,2">
+            <Grid Background="Transparent" Cursor="IBeam" MouseLeftButtonDown="OnPathMouseDown"
+                  ToolTip="クリックでパスを編集・コピー (Enter でそこへ移動)">
                 <TextBlock x:Name="PathBarText" TextTrimming="CharacterEllipsis" />
                 <DockPanel x:Name="ModeBar" Visibility="Collapsed" LastChildFill="True">
                     <TextBlock x:Name="ModePrefix" DockPanel.Dock="Left" VerticalAlignment="Center"
@@ -104,12 +106,27 @@
                 <RowDefinition x:Name="SplitterRow" Height="0" />
                 <RowDefinition x:Name="BottomRow" Height="0" MinHeight="0" />
             </Grid.RowDefinitions>
-            <local:PaneView x:Name="TopPane" Grid.Row="0" />
+            <DockPanel Grid.Row="0">
+                <!-- The top pane's path, in the gap above the splitter while split. Same rules as the
+                     path bar at the bottom; MainWindow.Modes.cs drives both. -->
+                <Border x:Name="TopPathBar" DockPanel.Dock="Bottom" Margin="8,0" Visibility="Collapsed"
+                        BorderBrush="#FFB0B0B0" BorderThickness="1" Padding="6,2">
+                    <Grid Background="Transparent" Cursor="IBeam" MouseLeftButtonDown="OnPathMouseDown"
+                          ToolTip="クリックでパスを編集・コピー (Enter でそこへ移動)">
+                        <TextBlock x:Name="TopPathText" TextTrimming="CharacterEllipsis" />
+                        <TextBox x:Name="TopPathBox" BorderThickness="0" Padding="0" Background="#FFFFFBE0"
+                                 Visibility="Collapsed"
+                                 PreviewKeyDown="OnModeBoxPreviewKeyDown" TextChanged="OnModeBoxTextChanged"
+                                 LostKeyboardFocus="OnModeBoxLostKeyboardFocus" />
+                    </Grid>
+                </Border>
+                <local:PaneView x:Name="TopPane" Margin="0,8" />
+            </DockPanel>
             <!-- Focusable=False: a focused GridSplitter eats the arrow keys (see the preview splitter). -->
             <GridSplitter x:Name="PaneSplitter" Grid.Row="1" Height="6" HorizontalAlignment="Stretch"
                           ResizeDirection="Rows" Background="Transparent" ShowsPreview="False"
                           Focusable="False" IsTabStop="False" Visibility="Collapsed" />
-            <local:PaneView x:Name="BottomPane" Grid.Row="2" Visibility="Collapsed" />
+            <local:PaneView x:Name="BottomPane" Grid.Row="2" Margin="0,0,0,8" Visibility="Collapsed" />
         </Grid>
         <Border x:Name="PickerLayer" Background="#40000000" Visibility="Collapsed"
                 MouseLeftButtonDown="OnPickerLayerMouseDown">
