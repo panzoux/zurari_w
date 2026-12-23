@@ -44,6 +44,14 @@ internal sealed partial class MainWindow
                 Dispatch(new Msg.ReportSelect(e.Index));
                 Dispatch(new Msg.ReportConfirm());
             };
+            Report.TickClicked += (_, e) =>
+            {
+                Dispatch(new Msg.ReportFocus(Reports: false));
+                Dispatch(new Msg.ReportSelect(e.Index));
+                Dispatch(new Msg.ReportToggleTick());
+            };
+            ReversalQuestion.GoClicked += (_, _) => Dispatch(new Msg.ReversalAnswered(Go: true));
+            ReversalQuestion.StopClicked += (_, _) => Dispatch(new Msg.ReversalAnswered(Go: false));
             Report.LostKeyboardFocus += OnReportLostKeyboardFocus;
         }
 
@@ -56,7 +64,9 @@ internal sealed partial class MainWindow
                 reportCache = (state.Reports, view.ReportId, vm.Reports, vm.Rows);
             }
 
-            Report.Show(vm.Title, vm.Counts, reportCache.List, vm.SelectedReport, reportCache.Rows, vm.SelectedRow, vm.Detail, vm.RowsFocused, vm.Help);
+            Report.Show(
+                vm.Title, vm.Counts, reportCache.List, vm.SelectedReport, reportCache.Rows, vm.SelectedRow, vm.Detail,
+                vm.RowsFocused, vm.Help, view.Ticked, vm.UndoColumn);
             if (shownReport is null)
             {
                 ReportLayer.Visibility = Visibility.Visible;
@@ -73,6 +83,16 @@ internal sealed partial class MainWindow
             {
                 FocusRow(state.FocusedPane);
             }
+        }
+
+        if (StateProjection.ProjectReversal(state) is { } question)
+        {
+            ReversalQuestion.Show(question.Heading, question.Reasons, question.CanGo, question.Help);
+            ReversalLayer.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ReversalLayer.Visibility = Visibility.Collapsed;
         }
 
         shownReport = view;
@@ -94,7 +114,9 @@ internal sealed partial class MainWindow
 
     private void OnReportPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        var msg = KeyMap.ResolveReportKey(EffectiveKey(e), Keyboard.Modifiers);
+        var msg = loop.State.ReportView?.Check is { IsAsking: true }
+            ? KeyMap.ResolveReversalKey(EffectiveKey(e), Keyboard.Modifiers)
+            : KeyMap.ResolveReportKey(EffectiveKey(e), Keyboard.Modifiers);
         if (ColumnBrowser.InputTraceEnabled)
         {
             Trace.WriteLine(InputTrace.Resolution("reportKey", msg?.ToString() ?? "(none)"));

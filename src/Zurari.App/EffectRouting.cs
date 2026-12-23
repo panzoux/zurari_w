@@ -69,6 +69,10 @@ internal static class EffectRouting
             Effect.SendToWindow => EffectTarget.Runtime,
             Effect.ResolveJump => EffectTarget.Runtime,
             Effect.AppendOperationLog => EffectTarget.Runtime,
+            Effect.CheckReversals => EffectTarget.Runtime,
+            Effect.RunReversals { Plan.Recycles: true } => EffectTarget.Shell,
+            Effect.RunReversals => EffectTarget.Jobs,
+            Effect.CancelRecycle => EffectTarget.Shell,
             _ => throw new NotSupportedException($"No executor is wired for {effect.GetType().Name}."),
         };
     }

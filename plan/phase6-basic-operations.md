@@ -21,7 +21,7 @@ Phase 6 was sixteen loose checkboxes. Grilling turned it into decisions, and fou
 **6a-6d, 6f and 6g are on `main`** - fast-forwarded from `phase6a-location-foundation` on
 2026-09-05, once 6d was complete (see R-1). 6c and 6e followed. Left open: 6e.9 (help screen) and
 6f.2 (JobEngine cancel race), both deferred by your decision; 6c-12 is TBD in the roadmap.
-1306 tests, `scripts/check.ps1` green.
+1344 tests, `scripts/check.ps1` green.
 
 <sub>The test count is written by `scripts/status.ps1`, and `check.ps1` refuses to pass while it is
 stale. Do not edit it by hand. A commit count used to live here too; it was removed because it is
@@ -64,9 +64,9 @@ wrong the moment the next commit lands - `git log --oneline main..` is the hones
 | 6e.9 | Help screen | `[ ]` | **deferred by decision** - see 6e-7 |
 | **6e-bis** | **Smooth cursor movement** | `[x]` | `f61c46b` `593194e` |
 | **6g** | **Finder-style auto-extend**: the column beside the cursor | `[x]` | `75f84f9` |
-| **6f** | **Findings parked from 6a–6e** | `[~]` | |
+| **6f** | **Findings parked from 6a–6e** | `[x]` | |
 | 6f.1 | Settings store: injectable path, atomic save | `[x]` | `134fce0` |
-| 6f.2 | `JobEngineTests` cancel race | `[ ]` | **when needed** (your call, 2026-09-18) - see 6f-2 |
+| 6f.2 | `JobEngineTests` cancel race | `[x]` | fixed 2026-12-24, with 7e: cancelled from inside the progress report |
 | 6f.3 | Unguarded `Directory.Delete` in test cleanup (89, not 57) | `[x]` | `eb5ad3e` |
 | 6f.4 | Tests read and wrote the user's real `settings.json` (see 6f-7) | `[x]` | `5d7a24a` |
 | **docs** | Stale plan facts, CLAUDE.md pointer | `[x]` | `9d55e8f` `06dde17` |

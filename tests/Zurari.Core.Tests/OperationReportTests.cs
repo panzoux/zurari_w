@@ -103,7 +103,7 @@ public class OperationReportTests
         state = Apply(state, new Msg.OpenReports(), new Msg.ReportSwitch(5));
         Assert.Equal(1, state.ReportView?.ReportId);
 
-        for (var i = 1; i < AppState.MaxReports; i++)
+        for (var i = 1; i < AppState.MaxOperations; i++)
         {
             state = Apply(state, Finished(OperationKind.Copy, Ok($@"C:\a\{i}", $@"D:\{i}")));
         }
@@ -112,7 +112,7 @@ public class OperationReportTests
 
         state = Apply(state, Finished(OperationKind.Copy, Ok(@"C:\a\last", @"D:\last")));
 
-        Assert.Equal(AppState.MaxReports, state.Reports.Length);
+        Assert.Equal(AppState.MaxOperations, state.Reports.Length);
         Assert.Equal(11, state.Reports[0].Id);
         Assert.Equal(2, state.Reports[^1].Id);
         Assert.Null(state.ReportView);

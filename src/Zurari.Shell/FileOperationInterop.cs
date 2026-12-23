@@ -21,6 +21,9 @@ internal static class FileOperationInterop
     public const uint FOF_NOCONFIRMMKDIR = 0x0200;
     public const uint FOF_NOERRORUI = 0x0400;
 
+    /// <summary>Ask, despite FOF_NOCONFIRMATION, before destroying what the bin cannot take.</summary>
+    public const uint FOF_WANTNUKEWARNING = 0x4000;
+
     [ComImport]
     [Guid("3ad05575-8857-4850-9277-11b85bdb8e09")]
     public class FileOperation

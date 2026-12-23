@@ -29,6 +29,9 @@ public enum ReportUndoMark
 
     /// <summary>-, grey.</summary>
     NotApplicable,
+
+    /// <summary>済, grey: already undone.</summary>
+    Done,
 }
 
 /// <summary>One report in the list on the left: <c>14:32 移動 4</c>.</summary>
@@ -67,7 +70,7 @@ public sealed class OperationReportView : Border
     private static readonly Brush Amber = Frozen(Color.FromRgb(0xB0, 0x6A, 0x00));
 
     private static readonly GridLength[] Columns =
-        [new(1, GridUnitType.Star), new(1, GridUnitType.Star), new(56), new(36)];
+        [new(24), new(1, GridUnitType.Star), new(1, GridUnitType.Star), new(56), new(52)];
 
     private readonly TextBlock title = new() { FontWeight = FontWeights.SemiBold };
 
@@ -83,6 +86,11 @@ public sealed class OperationReportView : Border
     // A row looks like a column row: no system selection colours, only the cursor brush painted by
     // PaintCursor - strong where the keys are, weak in the other list, as in the main window.
     private static readonly Style PlainItem = BuildPlainItem();
+
+    /// <summary>A ticked row: the main window's marked colour.</summary>
+    private static readonly Brush Marked = Frozen(Color.FromRgb(0xCC, 0xE8, 0xFF));
+
+    private readonly TextBlock undoHeading = new() { Text = "取消", HorizontalAlignment = HorizontalAlignment.Center };
 
     private bool rowsFocused = true;
 
@@ -155,7 +163,8 @@ public sealed class OperationReportView : Border
         header.Children.Add(summary);
         header.Children.Add(title);
 
-        var heading = Line(new TextBlock { Text = "元" }, new TextBlock { Text = "先" }, new TextBlock { Text = "結果" }, new TextBlock { Text = "取消" });
+        var heading = Line(
+            new TextBlock(), new TextBlock { Text = "元" }, new TextBlock { Text = "先" }, new TextBlock { Text = "結果" }, undoHeading);
         foreach (UIElement cell in heading.Children)
         {
             ((TextBlock)cell).Foreground = Grey;
@@ -195,6 +204,16 @@ public sealed class OperationReportView : Border
     /// <summary>The user double-clicked a row.</summary>
     public event EventHandler<ReportIndexEventArgs>? RowActivated;
 
+    /// <summary>The user clicked a row's check box.</summary>
+    public event EventHandler<ReportIndexEventArgs>? TickClicked;
+
+    /// <summary>A row's cells as drawn, for tests: check box, 元, 先, 結果, 取消.</summary>
+    public string RowText(int index) =>
+        string.Join("|", Array.ConvertAll(CellsOf((ListBoxItem)rowList.Items[index]), cell => cell.Text));
+
+    /// <summary>The last column's heading, for tests.</summary>
+    public string UndoHeading => undoHeading.Text;
+
     /// <summary>Rows shown, for tests.</summary>
     public int RowCount => rowList.Items.Count;
 
@@ -233,7 +252,9 @@ public sealed class OperationReportView : Border
         int selectedRow,
         string detailText,
         bool rowsFocused,
-        string helpText)
+        string helpText,
+        IReadOnlySet<int>? ticked = null,
+        string undoColumn = "取消")
     {
         ArgumentNullException.ThrowIfNull(reports);
         ArgumentNullException.ThrowIfNull(rows);
@@ -244,6 +265,7 @@ public sealed class OperationReportView : Border
             summary.Text = counts;
             detail.Text = detailText;
             help.Text = helpText;
+            undoHeading.Text = undoColumn;
             this.rowsFocused = rowsFocused;
 
             if (!ReferenceEquals(reports, shownReports))
@@ -262,7 +284,7 @@ public sealed class OperationReportView : Border
                 rowList.Items.Clear();
                 foreach (var row in rows)
                 {
-                    rowList.Items.Add(RowFor(row));
+                    rowList.Items.Add(RowFor(row, rowList.Items.Count));
                 }
             }
 
@@ -274,7 +296,14 @@ public sealed class OperationReportView : Border
             }
 
             PaintCursor(reportList, strong: !rowsFocused);
-            PaintCursor(rowList, strong: rowsFocused);
+            PaintCursor(rowList, strong: rowsFocused, ticked);
+            for (var i = 0; i < rows.Count; i++)
+            {
+                if (rows[i].Undo == ReportUndoMark.Available)
+                {
+                    CellsOf((ListBoxItem)rowList.Items[i])[0].Text = ticked?.Contains(i) == true ? "☑" : "☐";
+                }
+            }
         }
         finally
         {
@@ -282,14 +311,14 @@ public sealed class OperationReportView : Border
         }
     }
 
-    private static void PaintCursor(ListBox list, bool strong)
+    private static void PaintCursor(ListBox list, bool strong, IReadOnlySet<int>? ticked = null)
     {
         for (var i = 0; i < list.Items.Count; i++)
         {
             if (list.Items[i] is ListBoxItem item)
             {
                 item.Background = i != list.SelectedIndex
-                    ? Brushes.Transparent
+                    ? ticked?.Contains(i) == true ? Marked : Brushes.Transparent
                     : strong ? CursorBrushes.Strong : CursorBrushes.Weak;
             }
         }
@@ -336,7 +365,15 @@ public sealed class OperationReportView : Border
         return grid;
     }
 
-    private static ListBoxItem RowFor(ReportRowItem row)
+    private static TextBlock[] CellsOf(ListBoxItem item)
+    {
+        var children = ((Grid)item.Content).Children;
+        var cells = new TextBlock[children.Count];
+        children.CopyTo(cells, 0);
+        return cells;
+    }
+
+    private ListBoxItem RowFor(ReportRowItem row, int index)
     {
         var tone = row.Tone switch
         {
@@ -348,11 +385,24 @@ public sealed class OperationReportView : Border
         {
             ReportUndoMark.Available => ("✓", Green),
             ReportUndoMark.Unavailable => ("×", Amber),
+            ReportUndoMark.Done => ("済", Grey),
             _ => ("-", Grey),
         };
 
+        // Transparent, so a click between the strokes of the box counts too.
+        var tick = new TextBlock { Background = Brushes.Transparent };
+        if (row.Undo == ReportUndoMark.Available)
+        {
+            tick.MouseLeftButtonDown += (_, e) =>
+            {
+                TickClicked?.Invoke(this, new ReportIndexEventArgs(index));
+                e.Handled = true;
+            };
+        }
+
         var cells = new[]
         {
+            tick,
             new TextBlock { Text = row.Source },
             new TextBlock { Text = row.Destination },
             new TextBlock { Text = row.Result },
@@ -360,7 +410,7 @@ public sealed class OperationReportView : Border
         };
         if (tone is not null)
         {
-            for (var i = 0; i < 3; i++)
+            for (var i = 1; i < 4; i++)
             {
                 cells[i].Foreground = tone;
             }

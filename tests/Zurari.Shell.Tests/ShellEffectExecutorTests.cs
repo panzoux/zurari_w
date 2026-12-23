@@ -81,6 +81,45 @@ public class ShellEffectExecutorTests
     }
 
     [StaFact]
+    public void Undoing_a_copy_recycles_each_row_and_one_that_is_gone_fails_alone()
+    {
+        var dir = CreateTempDir();
+        try
+        {
+            var copy = Path.Combine(dir, "copy.txt");
+            var gone = Path.Combine(dir, "gone.txt");
+            File.WriteAllText(copy, "x");
+            var plan = new ReversalPlan(
+                7,
+                1,
+                OperationKind.Copy,
+                IsUndo: true,
+                DateTime.Now,
+                [
+                    new ReversalItem(0, new Reversal.Recycle(gone), new OperationRecord(gone, null, OperationOutcome.Ok)),
+                    new ReversalItem(1, new Reversal.Recycle(copy), new OperationRecord(copy, null, OperationOutcome.Ok)),
+                ]);
+
+            var queue = new ConcurrentQueue<Msg>();
+            using var executor = new ShellEffectExecutor(queue.Enqueue);
+            executor.Submit(new Effect.RunReversals(plan));
+            Assert.IsType<Msg.JobProgress>(WaitForMsg(queue, TimeSpan.FromSeconds(15)));
+            var report = WaitForReport(queue);
+            var done = Assert.IsType<Msg.JobCompleted>(WaitForMsg(queue, TimeSpan.FromSeconds(15)));
+
+            Assert.Same(plan, report.Plan);
+            Assert.Equal(OperationOutcome.Failed, report.Records[0].Outcome);
+            Assert.Equal(OperationOutcome.Ok, report.Records[1].Outcome);
+            Assert.False(File.Exists(copy));
+            Assert.Equal([dir], done.AffectedDirs);
+        }
+        finally
+        {
+            TempDirectory.Delete(dir);
+        }
+    }
+
+    [StaFact]
     public void A_drop_reports_its_rows_and_marks_a_name_already_taken()
     {
         var srcDir = CreateTempDir();

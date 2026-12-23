@@ -30,6 +30,25 @@ public class JobEngineTests
         throw new TimeoutException($"No {typeof(T).Name} was posted within the timeout.");
     }
 
+    /// <summary>
+    /// An engine that cancels <paramref name="jobId"/> as soon as it reports bytes copied. Sent from
+    /// inside the report, on the worker's own thread, so the copy cannot finish first however slow the
+    /// test's thread is (6f-2).
+    /// </summary>
+    private static JobEngine CancellingMidCopy(ConcurrentQueue<Msg> queue, int jobId)
+    {
+        JobEngine? engine = null;
+        engine = new JobEngine(msg =>
+        {
+            queue.Enqueue(msg);
+            if (msg is Msg.JobProgress { DoneBytes: > 0 } progress && progress.JobId == jobId)
+            {
+                Volatile.Read(ref engine)!.Submit(new Effect.CancelJob(jobId));
+            }
+        });
+        return engine;
+    }
+
     [Fact]
     public void RunFileJob_copies_a_single_file()
     {
@@ -231,12 +250,9 @@ public class JobEngineTests
             File.WriteAllBytes(srcFile, new byte[50 * 1024 * 1024]); // 50MB real file
 
             var queue = new ConcurrentQueue<Msg>();
-            using var engine = new JobEngine(queue.Enqueue);
+            using var engine = CancellingMidCopy(queue, 6);
             engine.Submit(new Effect.RunFileJob(6, JobKind.Copy, [srcFile], destDir));
 
-            // Wait for the first progress report so the job has genuinely started.
-            WaitForMsg<Msg.JobProgress>(queue, TimeSpan.FromSeconds(10));
-            engine.Submit(new Effect.CancelJob(6));
 
             var cancelled = false;
             var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
@@ -280,10 +296,8 @@ public class JobEngineTests
             File.WriteAllText(smallFile, "hi");
 
             var queue = new ConcurrentQueue<Msg>();
-            using var engine = new JobEngine(queue.Enqueue);
+            using var engine = CancellingMidCopy(queue, 7);
             engine.Submit(new Effect.RunFileJob(7, JobKind.Copy, [bigFile], destDir));
-            WaitForMsg<Msg.JobProgress>(queue, TimeSpan.FromSeconds(10));
-            engine.Submit(new Effect.CancelJob(7));
             WaitForMsg<Msg.JobCancelled>(queue, TimeSpan.FromSeconds(15));
 
             engine.Submit(new Effect.RunFileJob(8, JobKind.Copy, [smallFile], destDir));
@@ -535,11 +549,9 @@ public class JobEngineTests
             File.WriteAllBytes(srcFile, new byte[50 * 1024 * 1024]);
 
             var queue = new ConcurrentQueue<Msg>();
-            using var engine = new JobEngine(queue.Enqueue);
+            using var engine = CancellingMidCopy(queue, 25);
             engine.Submit(new Effect.RunFileJob(25, JobKind.Copy, [srcFile], destDir));
 
-            WaitForMsg<Msg.JobProgress>(queue, TimeSpan.FromSeconds(10));
-            engine.Submit(new Effect.CancelJob(25));
             WaitForMsg<Msg.JobCancelled>(queue, TimeSpan.FromSeconds(15));
 
             var destFile = Path.Combine(destDir, "huge.bin");

@@ -12,12 +12,12 @@ namespace Zurari.Runtime;
 /// bandwidth), reporting progress and outcome back as <see cref="Msg"/>s. This is the only layer
 /// allowed to copy/move files for pasted jobs; Core stays pure and describes the work as data.
 /// </summary>
-public sealed class JobEngine : IDisposable
+public sealed partial class JobEngine : IDisposable
 {
     private const int BufferSize = 1024 * 1024;
     private static readonly TimeSpan ProgressThrottle = TimeSpan.FromMilliseconds(100);
 
-    private readonly Channel<Effect.RunFileJob> _channel;
+    private readonly Channel<Effect> _channel;
     private readonly Action<Msg> _post;
     private readonly CancellationTokenSource _engineCts;
     private readonly Task _worker;
@@ -40,13 +40,13 @@ public sealed class JobEngine : IDisposable
     {
         ArgumentNullException.ThrowIfNull(post);
         _post = post;
-        _channel = Channel.CreateUnbounded<Effect.RunFileJob>();
+        _channel = Channel.CreateUnbounded<Effect>();
         _engineCts = new CancellationTokenSource();
         _worker = Task.Run(() => RunWorkerAsync(_engineCts.Token));
     }
 
     /// <summary>
-    /// Enqueues <see cref="Effect.RunFileJob"/> for serial execution, or requests cancellation of
+    /// Enqueues <see cref="Effect.RunFileJob"/> or <see cref="Effect.RunReversals"/> for serial execution, or requests cancellation of
     /// an already-submitted job for <see cref="Effect.CancelJob"/> (whether it is still queued or
     /// already running). Never blocks. Any other effect type is ignored.
     /// </summary>
@@ -60,6 +60,11 @@ public sealed class JobEngine : IDisposable
                 // still finds it, whether the job has started running yet or not.
                 _jobCancellations[runFileJob.JobId] = new CancellationTokenSource();
                 _channel.Writer.TryWrite(runFileJob);
+                break;
+
+            case Effect.RunReversals runReversals:
+                _jobCancellations[runReversals.Plan.JobId] = new CancellationTokenSource();
+                _channel.Writer.TryWrite(runReversals);
                 break;
 
             case Effect.CancelJob cancelJob:
@@ -111,7 +116,14 @@ public sealed class JobEngine : IDisposable
 
                     try
                     {
-                        ExecuteRunFileJob(effect);
+                        if (effect is Effect.RunReversals reversals)
+                        {
+                            ExecuteReversals(reversals.Plan);
+                        }
+                        else if (effect is Effect.RunFileJob fileJob)
+                        {
+                            ExecuteRunFileJob(fileJob);
+                        }
                     }
                     catch (Exception)
                     {
@@ -520,12 +532,25 @@ public sealed class JobEngine : IDisposable
     private static void CopyFiles(
         List<ScannedFile> files, string destDir, JobProgressState progress, Dictionary<string, string?> plan, CancellationToken token)
     {
+        string? lastTop = null;
         foreach (var file in files)
         {
             token.ThrowIfCancellationRequested();
 
             var top = TopName(file.RelativePath);
             progress.Items?.Started(top);
+            if (!string.Equals(top, lastTop, StringComparison.OrdinalIgnoreCase))
+            {
+                // Looked at before the first file of each item goes in: a folder already there will
+                // hold both, and recycling or moving it back would take what was there before too.
+                lastTop = top;
+                if (!string.Equals(top, file.RelativePath, StringComparison.OrdinalIgnoreCase)
+                    && Directory.Exists(Path.Combine(destDir, top)))
+                {
+                    progress.Items?.Merged(top);
+                }
+            }
+
             var destPath = Path.Combine(destDir, file.RelativePath);
             var destParent = Path.GetDirectoryName(destPath);
             if (!string.IsNullOrEmpty(destParent))
@@ -815,6 +840,9 @@ public sealed class JobEngine : IDisposable
 
         public void FileSkipped(string top) => _items[top].Skipped++;
 
+        /// <summary>The folder went into a same-named one that was already there.</summary>
+        public void Merged(string top) => _items[top].Merged = true;
+
         public void WholeSkipped(string top) => _items[top].WholeSkipped = true;
 
         /// <summary>The top-level item went in under another name (改名): its row points there.</summary>
@@ -872,7 +900,8 @@ public sealed class JobEngine : IDisposable
                 rows.Add(allSkipped
                     ? new OperationRecord(trimmed, destination, OperationOutcome.Skipped, "同名の項目があったため飛ばしました")
                     : new OperationRecord(
-                        trimmed, destination, OperationOutcome.Ok, SkippedInside: item.Skipped, Overwrote: item.Overwrote));
+                        trimmed, destination, OperationOutcome.Ok, SkippedInside: item.Skipped, Overwrote: item.Overwrote)
+                    { Merged = item.Merged });
             }
 
             return rows.MoveToImmutable();
@@ -885,6 +914,8 @@ public sealed class JobEngine : IDisposable
             public int Skipped { get; set; }
 
             public bool Overwrote { get; set; }
+
+            public bool Merged { get; set; }
 
             public bool WholeSkipped { get; set; }
 

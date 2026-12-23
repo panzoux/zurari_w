@@ -305,6 +305,22 @@ internal static class StateProjection
 
     private static JobVm ProjectJob(Job job)
     {
+        if (job.Reversal is { } reversal)
+        {
+            var bytes = job.TotalBytes > 0 ? $" ({FormatBytes(job.DoneBytes)}/{FormatBytes(job.TotalBytes)})" : string.Empty;
+            return new JobVm(
+                job.JobId,
+                $"{ReversalName(reversal.IsUndo, reversal.Kind)} ({reversal.Items.Length}件)",
+                job.Status == JobStatus.Queued ? "待機中" : $"{job.CurrentFile} — {job.DoneFiles}/{job.TotalFiles}{bytes}",
+                job.TotalBytes > 0
+                    ? job.DoneBytes / (double)job.TotalBytes
+                    : job.TotalFiles > 0 ? job.DoneFiles / (double)job.TotalFiles : 0,
+                IsIndeterminate: false,
+                IsRunning: true,
+                IsFinished: false,
+                job.Status == JobStatus.Queued ? "待機中" : "実行中");
+        }
+
         var kindLabel = job.Kind == JobKind.Copy ? "コピー" : "移動";
         var destName = LastPathSegment(job.DestDir);
         var count = job.TotalFiles > 0 ? job.TotalFiles : job.Sources.Length;
@@ -822,6 +838,7 @@ internal static class StateProjection
     /// <param name="Detail">The highlighted row in full: paths, and why it failed or cannot be undone.</param>
     /// <param name="RowsFocused">The rows have the keys (otherwise the list of reports does).</param>
     /// <param name="Help">The window's own key line, at its bottom.</param>
+    /// <param name="UndoColumn">The last column's heading: 取消, or やり直し on an undo's report.</param>
     internal sealed record ReportVm(
         string Title,
         string Counts,
@@ -831,10 +848,69 @@ internal static class StateProjection
         int SelectedRow,
         string Detail,
         bool RowsFocused,
-        string Help);
+        string Help,
+        string UndoColumn);
+
+    /// <summary>The undo question's keys.</summary>
+    private const string ReversalHelp = "Y 戻せる分だけ実行する  N / Esc 何もしない";
+
+    /// <summary>How many refused rows the undo question names.</summary>
+    private const int ReversalReasonLines = 8;
 
     /// <summary>The report window's keys - its bottom line, and the status bar's while it is open.</summary>
-    public const string ReportHelp = "←→ 列を移る  ↑↓ 選ぶ  Enter 開く / その場所へ  Esc 閉じる";
+    public static string ReportHelp(bool isUndo) =>
+        $"←→ 列を移る  ↑↓ 選ぶ  Space 選択  a 全選択  u {(isUndo ? "やり直す" : "取り消す")}  Enter その場所へ  Esc 閉じる";
+
+    /// <summary>The question before an undo that cannot put everything back (7e).</summary>
+    /// <param name="Heading"><c>取り消し: 移動  1 件を戻せます / 1 件は戻せません</c>.</param>
+    /// <param name="Reasons">One line per refused row: its name and why.</param>
+    /// <param name="CanGo">Something is left to go ahead with.</param>
+    /// <param name="Help">Its keys.</param>
+    internal sealed record ReversalVm(string Heading, string Reasons, bool CanGo, string Help);
+
+    /// <summary>Projects the undo question, or <c>null</c> when nothing is asked.</summary>
+    public static ReversalVm? ProjectReversal(AppState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.ReportView?.Check is not { IsAsking: true } check)
+        {
+            return null;
+        }
+
+        var lines = new List<string>(ReversalReasonLines + 1);
+        foreach (var block in check.Blocked)
+        {
+            if (lines.Count == ReversalReasonLines)
+            {
+                lines.Add($"ほか {check.Blocked.Length - ReversalReasonLines} 件");
+                break;
+            }
+
+            foreach (var item in check.Plan.Items)
+            {
+                if (item.Row == block.Row)
+                {
+                    lines.Add($"{NameOf(item.Record.Source ?? item.Record.Destination ?? string.Empty)}  {block.Reason}");
+                }
+            }
+        }
+
+        var (can, cannot) = check.Plan.IsUndo ? ("を戻せます", "は戻せません") : ("をやり直せます", "はやり直せません");
+        var canGo = check.ReadyCount > 0;
+        var ready = canGo ? $"{check.ReadyCount} 件{can} / " : string.Empty;
+        return new ReversalVm(
+            $"{ReversalName(check.Plan.IsUndo, check.Plan.Kind)}  {ready}{check.Blocked.Length} 件{cannot}",
+            string.Join(Environment.NewLine, lines),
+            canGo,
+            canGo ? ReversalHelp : "N / Esc 閉じる");
+    }
+
+    private static string ReversalName(bool isUndo, OperationKind kind) =>
+        (isUndo ? "取り消し: " : "やり直し: ") + KindName(kind);
+
+    /// <summary>What a report is of: <c>移動</c>, <c>取り消し: 移動</c>, <c>やり直し: 移動</c>.</summary>
+    private static string ReportName(OperationReport report) =>
+        report.ReversalOf is null ? KindName(report.Kind) : ReversalName(report.IsUndo, report.Kind);
 
     /// <summary>Projects the open report window, or <c>null</c> when it is closed.</summary>
     public static ReportVm? ProjectReport(AppState state)
@@ -851,7 +927,7 @@ internal static class StateProjection
         {
             var kept = state.Reports[i];
             reports.Add(new Zurari.Controls.ReportListItem(
-                $"{kept.FinishedAt:HH\\:mm} {KindName(kept.Kind)} {kept.Records.Length}"));
+                $"{kept.FinishedAt:HH\\:mm} {ReportName(kept)} {kept.Records.Length}"));
             if (kept.Id == report.Id)
             {
                 selectedReport = i;
@@ -861,20 +937,22 @@ internal static class StateProjection
         var rows = new List<Zurari.Controls.ReportRowItem>(report.Records.Length);
         foreach (var record in report.Records)
         {
-            rows.Add(ReportRow(report.Kind, record));
+            rows.Add(ReportRow(report, record));
         }
 
-        var counts = $"{report.FinishedAt:MM-dd HH\\:mm}  {report.Records.Length} 件  取り消せる {report.UndoableCount}";
+        var counts = $"{report.FinishedAt:MM-dd HH\\:mm}  {report.Records.Length} 件  {(report.IsUndo ? "やり直せる" : "取り消せる")} {report.UndoableCount}"
+            + (view.Ticked.IsEmpty ? string.Empty : $"  選択 {view.Ticked.Count}");
         return new ReportVm(
-            KindName(report.Kind) + " レポート",
+            ReportName(report) + " レポート",
             counts,
             reports,
             selectedReport,
             rows,
             view.Cursor,
-            ReportDetail(report.Kind, report.Records[view.Cursor]),
+            view.Message ?? ReportDetail(state, report, report.Records[view.Cursor]),
             !view.OnReports,
-            ReportHelp);
+            ReportHelp(report.IsUndo),
+            report.IsUndo ? "やり直し" : "取消");
     }
 
     private static string KindName(OperationKind kind) => kind switch
@@ -887,11 +965,13 @@ internal static class StateProjection
         _ => "新しいフォルダー",
     };
 
-    private static Zurari.Controls.ReportRowItem ReportRow(OperationKind kind, OperationRecord record)
+    private static Zurari.Controls.ReportRowItem ReportRow(OperationReport report, OperationRecord record)
     {
+        var kind = report.Kind;
         var source = record.Source is { } s ? NameOf(s) : string.Empty;
         var destination = kind switch
         {
+            _ when report.IsUndo && record.Destination is null => "ごみ箱",
             OperationKind.Delete => "ごみ箱",
             OperationKind.Purge => "(完全に削除)",
             OperationKind.Rename => record.Destination is { } renamed ? NameOf(renamed) : string.Empty,
@@ -901,7 +981,9 @@ internal static class StateProjection
         };
         var (result, tone) = record.Outcome switch
         {
-            OperationOutcome.Ok => ("OK", Zurari.Controls.ReportRowTone.Normal),
+            OperationOutcome.Ok => ("OK", record.Reversed
+                ? Zurari.Controls.ReportRowTone.Dim
+                : Zurari.Controls.ReportRowTone.Normal),
             OperationOutcome.Skipped => ("スキップ", Zurari.Controls.ReportRowTone.Dim),
             _ => ("失敗", Zurari.Controls.ReportRowTone.Error),
         };
@@ -909,14 +991,16 @@ internal static class StateProjection
         {
             UndoAvailability.Available => Zurari.Controls.ReportUndoMark.Available,
             UndoAvailability.Unavailable => Zurari.Controls.ReportUndoMark.Unavailable,
+            UndoAvailability.Reversed => Zurari.Controls.ReportUndoMark.Done,
             _ => Zurari.Controls.ReportUndoMark.NotApplicable,
         };
         return new Zurari.Controls.ReportRowItem(source, destination, result, undo, tone);
     }
 
     /// <summary>The highlighted row in full: where from and to, then what went wrong or why it cannot be undone.</summary>
-    private static string ReportDetail(OperationKind kind, OperationRecord record)
+    private static string ReportDetail(AppState state, OperationReport report, OperationRecord record)
     {
+        var verb = report.IsUndo ? "やり直" : "取り消";
         var paths = (record.Source, record.Destination) switch
         {
             ({ } from, { } to) => $"{from} → {to}",
@@ -928,14 +1012,28 @@ internal static class StateProjection
         {
             OperationOutcome.Failed => "失敗: " + (record.Reason ?? "理由不明"),
             OperationOutcome.Skipped => "スキップ: " + (record.Reason ?? "飛ばしました"),
-            _ => record.UndoFor(kind) switch
+            _ => record.UndoFor(report.Kind) switch
             {
-                UndoAvailability.Unavailable u => "取り消せません: " + u.Reason,
-                UndoAvailability.Available { Reversal: Reversal.Recycle } => "取り消すとごみ箱へ送ります (7e)",
-                UndoAvailability.Available { Reversal: Reversal.MoveBack } => "取り消すと元の場所へ戻します (7e)",
+                UndoAvailability.Unavailable u => $"{verb}せません: {u.Reason}",
+                UndoAvailability.Available { Reversal: Reversal.Recycle } => "取り消すとごみ箱へ送ります",
+                UndoAvailability.Available { Reversal: Reversal.MoveBack } when !report.IsUndo => "取り消すと元の場所へ戻します",
+                UndoAvailability.Available => $"やり直すともう一度{(report.Kind == OperationKind.NewFolder ? "作り" : KindName(report.Kind) + "し")}ます",
+                UndoAvailability.Reversed => $"{verb}し済みです",
                 _ => "取り消しの対象外です",
             },
         };
+        if (record.UndoFor(report.Kind) is UndoAvailability.Available)
+        {
+            if (Transition.ReversalRefusal(state, report) is { } notNow)
+            {
+                why = notNow;
+            }
+            else if (record.Refusal is { } refusal)
+            {
+                why += $"  (前回できなかった理由: {refusal})";
+            }
+        }
+
         return paths.Length == 0 ? why : paths + Environment.NewLine + why;
     }
 
@@ -1037,9 +1135,14 @@ internal static class StateProjection
             return "Enter 移動  Esc 取消  (フォルダー・ファイル・%変数%・相対パス)";
         }
 
-        if (state.ReportView is not null)
+        if (ProjectReversal(state) is { } question)
         {
-            return ReportHelp;
+            return question.Help;
+        }
+
+        if (state.ReportView is { } reportView)
+        {
+            return ReportHelp(state.ReportById(reportView.ReportId)?.IsUndo ?? false);
         }
 
         if (state.Focused.Search is not null)
@@ -1155,13 +1258,13 @@ internal static class StateProjection
             var report = state.Reports[r];
             int ok = 0, skipped = 0, failed = 0, overwrote = 0, renamed = 0;
             var time = report.FinishedAt.ToString("HH:mm", CultureInfo.InvariantCulture);
-            var kind = KindName(report.Kind);
+            var kind = ReportName(report);
 
             // Copy, move and delete name every item and what became of it; the summary comes last.
             var itemised = report.Kind is OperationKind.Copy or OperationKind.Move or OperationKind.Delete or OperationKind.Purge;
             foreach (var record in report.Records)
             {
-                var (verb, tone, detail) = TaskLogItem(report.Kind, kind, record);
+                var (verb, tone, detail) = TaskLogItem(report, kind, record);
                 switch (record.Outcome)
                 {
                     case OperationOutcome.Ok:
@@ -1219,8 +1322,9 @@ internal static class StateProjection
     /// <c>失敗</c> …), its colour, and the name - with the new name for 改名, the reason for a skip or a
     /// failure, and how many were skipped inside a folder.
     /// </summary>
-    private static (string Verb, TaskLogTone Tone, string Detail) TaskLogItem(OperationKind kind, string kindName, OperationRecord record)
+    private static (string Verb, TaskLogTone Tone, string Detail) TaskLogItem(OperationReport report, string kindName, OperationRecord record)
     {
+        var kind = report.Kind;
         var name = LastPathSegment(record.Source ?? record.Destination ?? string.Empty);
         switch (record.Outcome)
         {
@@ -1232,6 +1336,11 @@ internal static class StateProjection
 
         var inside = record.SkippedInside > 0 ? $" (中の {record.SkippedInside} 件はスキップ)" : string.Empty;
         var tone = record.SkippedInside > 0 ? TaskLogTone.Partial : TaskLogTone.Done;
+        if (report.ReversalOf is not null)
+        {
+            return (!report.IsUndo ? "やり直し" : record.Destination is null ? "ごみ箱へ" : "戻す", tone, name);
+        }
+
         var newName = record.Destination is { } to ? LastPathSegment(to) : name;
         if (kind is OperationKind.Copy or OperationKind.Move && !string.Equals(newName, name, StringComparison.OrdinalIgnoreCase))
         {
@@ -1247,6 +1356,7 @@ internal static class StateProjection
         var first = report.Records[0];
         return report.Kind switch
         {
+            _ when report.IsUndo && first.Destination is null => $" {report.Records.Length} 件 → ごみ箱",
             OperationKind.Delete => $" {report.Records.Length} 件 → ごみ箱",
             OperationKind.Purge => $" {report.Records.Length} 件",
             OperationKind.Rename => $" {LastPathSegment(first.Source ?? string.Empty)} → {LastPathSegment(first.Destination ?? string.Empty)}",

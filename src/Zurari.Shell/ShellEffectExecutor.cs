@@ -19,7 +19,7 @@ namespace Zurari.Shell;
 /// progress UI — and thread-pool threads are MTA by default, so a plain <c>Task.Run</c> worker
 /// would risk COM marshaling/threading issues that only show up intermittently.
 /// </remarks>
-public sealed class ShellEffectExecutor : IDisposable
+public sealed partial class ShellEffectExecutor : IDisposable
 {
     private readonly Channel<Effect> channel;
     private readonly Action<Msg> post;
@@ -67,6 +67,17 @@ public sealed class ShellEffectExecutor : IDisposable
     public void Submit(Effect effect)
     {
         ArgumentNullException.ThrowIfNull(effect);
+        switch (effect)
+        {
+            case Effect.CancelRecycle cancel:
+                // Not queued: it is for the job the worker is on, or one still waiting.
+                recycling.TryUpdate(cancel.JobId, newValue: true, comparisonValue: false);
+                return;
+            case Effect.RunReversals run:
+                recycling[run.Plan.JobId] = false;
+                break;
+        }
+
         channel.Writer.TryWrite(effect);
     }
 
@@ -115,6 +126,9 @@ public sealed class ShellEffectExecutor : IDisposable
                 break;
             case Effect.ShellCopyOrMove shellCopyOrMove:
                 ExecuteShellCopyOrMove(shellCopyOrMove);
+                break;
+            case Effect.RunReversals reversals:
+                ExecuteRecycleReversals(reversals.Plan);
                 break;
             case Effect.OpenWithDefaultApp open:
                 ExecuteOpen(open);

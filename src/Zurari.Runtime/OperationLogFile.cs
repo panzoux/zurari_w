@@ -86,7 +86,7 @@ public sealed class OperationLogFile
         [
             report.FinishedAt.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture),
             report.Id.ToString(CultureInfo.InvariantCulture),
-            OperationName(report.Kind),
+            (report.IsUndo ? "UNDO " : report.ReversalOf is null ? string.Empty : "REDO ") + OperationName(report.Kind),
             record.Outcome switch
             {
                 OperationOutcome.Ok => "OK",

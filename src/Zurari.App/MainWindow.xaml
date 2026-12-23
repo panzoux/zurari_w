@@ -139,6 +139,10 @@
             <controls:OperationReportView x:Name="Report" HorizontalAlignment="Center" VerticalAlignment="Top"
                                           Margin="0,24,0,0" PreviewKeyDown="OnReportPreviewKeyDown" />
         </Border>
+        <!-- The undo question (7e), over the report window, which keeps the keyboard. MainWindow.Reports.cs. -->
+        <Border x:Name="ReversalLayer" Background="#59000000" Visibility="Collapsed">
+            <controls:ReversalDialog x:Name="ReversalQuestion" />
+        </Border>
         <!-- The same-name dialog (7d): modal while a job asks; it covers the panes so no click reaches
              them. MainWindow.Conflict.cs drives it; its keys are taken in OnWindowPreviewKeyDown. -->
         <Border x:Name="ConflictLayer" Background="#59000000" Visibility="Collapsed">

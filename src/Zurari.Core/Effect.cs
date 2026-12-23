@@ -214,4 +214,21 @@ public abstract record Effect
     /// a log that cannot be written is given up on silently, and produces no Msg.
     /// </summary>
     public sealed record AppendOperationLog(OperationReport Report) : Effect;
+
+    /// <summary>
+    /// Look at the disk as it is now and say which rows of <paramref name="Plan"/> cannot be put back
+    /// (7e). Changes nothing. Answers with <see cref="Msg.ReversalsChecked"/>.
+    /// </summary>
+    public sealed record CheckReversals(ReversalPlan Plan) : Effect;
+
+    /// <summary>
+    /// Run an undo or a redo (7e) as job <see cref="ReversalPlan.JobId"/>: never overwrites; each row
+    /// succeeds or fails by itself. Sends <see cref="Msg.JobProgress"/>, then
+    /// <see cref="Msg.OperationFinished"/> with the plan, then <see cref="Msg.JobCompleted"/> or
+    /// <see cref="Msg.JobCancelled"/>.
+    /// </summary>
+    public sealed record RunReversals(ReversalPlan Plan) : Effect;
+
+    /// <summary><see cref="CancelJob"/> for a plan that Shell runs (<see cref="ReversalPlan.Recycles"/>).</summary>
+    public sealed record CancelRecycle(int JobId) : Effect;
 }

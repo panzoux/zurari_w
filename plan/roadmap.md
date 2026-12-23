@@ -12,7 +12,7 @@ Ctrl+W 分割 / Tab・Shift+Tab・クリックでフォーカス / Shift+O 入�
 ペインごとのプレビューと並べ替え、分割状態の保存。詳細は [phase7a-screen-split.md](phase7a-screen-split.md)。
 実機での手動確認(6d-4・6c-5)は 2026-09-19 に完了。6c-12(PDF/Office サムネイル)は TBD。
 並べ替えは `S` → `N`/`E`/`S`/`M`(Shift で降順、キーを押すとモードは閉じる。`S` + 同じキーをもう一度で反転)、`S D` でフォルダ優先、隠しファイルは `Ctrl+Shift+.`(6e.8)—
-1306 テスト green。
+1344 テスト green。
 進捗の詳細は Phase 6 計画の Status 表と Records を見ること。
 **この行のテスト数は `scripts/status.ps1` が書く。手で直さない** — check.ps1 が古いままの通過を拒否する
 **コンセプト**: zurari(TUI版, 別名 zrr)の multi-column UX を Windows GUI へ。
@@ -39,7 +39,7 @@ Ctrl+W 分割 / Tab・Shift+Tab・クリックでフォーカス / Shift+O 入�
 | 4 | Windows シェル統合 | `[x]` | [phase4-shell-integration.md](phase4-shell-integration.md) | アイコン、ゴミ箱、IContextMenu、Explorer DnD、複数選択 |
 | 5 | 内製ジョブエンジン + プレビュー | `[x]` | [phase5-jobs-and-preview.md](phase5-jobs-and-preview.md) | JobEngine(進捗/キャンセル/競合確認)、Ctrl+C/X/V、プレビュー(メタ/HEX/動画) |
 | 6 | 基本操作の穴埋め + プレビュー刷新 | `[~]` | [phase6-basic-operations.md](phase6-basic-operations.md) | 6a `Location` 基盤 / 6b 生リスト+派生ビュー / 6c プレビューのキャンセル+サムネイルキャッシュ / 6d ドライブペイン(セクション・お気に入り・ピン・ゴミ箱) / 6e-bis カーソル移動の高速化。詳細は phase6 計画の Status 表 |
-| 7 | 二画面分割 + 検索・ジャンプ系 | `[~]` | [phase7-dual-pane-and-search.md](phase7-dual-pane-and-search.md)(要約。サブフェーズごとに別ファイル) | 7a 画面分割 / 7b インクリメンタル検索・Leap / 7c ジャンプ一覧(完了・手動確認済み 2026-12-05、[計画](phase7c-jump-lists.md)) / 7d 操作レポート(実機確認済み 2026-12-24、v0.7.1。削除の進捗行だけ未対応、[計画](phase7d-operation-log.md)) / 7e 取り消し・やり直し([計画](phase7e-undo-redo.md))。設計は [spec](../docs/superpowers/specs/2026-09-19-phase7-dual-pane-and-search-design.md) |
+| 7 | 二画面分割 + 検索・ジャンプ系 | `[~]` | [phase7-dual-pane-and-search.md](phase7-dual-pane-and-search.md)(要約。サブフェーズごとに別ファイル) | 7a 画面分割 / 7b インクリメンタル検索・Leap / 7c ジャンプ一覧(完了・手動確認済み 2026-12-05、[計画](phase7c-jump-lists.md)) / 7d 操作レポート(実機確認済み 2026-12-24、v0.7.1。削除の進捗行だけ未対応、[計画](phase7d-operation-log.md)) / 7e 取り消し・やり直し(実装済み・実機確認待ち、[計画](phase7e-undo-redo.md))。設計は [spec](../docs/superpowers/specs/2026-09-19-phase7-dual-pane-and-search-design.md) |
 | 8 | 仮想ロケーション基盤 | `[x]` | [phase8-virtual-locations.md](phase8-virtual-locations.md) | **Phase 6a として実施済み**(`2b74c1a`)。`Location` 型、`Entry.Target`、包含不変条件の削除 |
 | 9 | アーカイブ操作 | `[ ]` | [phase9-archives.md](phase9-archives.md) | — |
 
@@ -85,11 +85,12 @@ Phase 6 の作業中に見つかったもののうち、**そのフェーズの�
 | # | 内容 | 状態 |
 |---|---|---|
 | 6f-4 | ~~ゴミ箱の列挙が他のシェル COM と同時だと短いリストを返す~~ → **調査の結果、アプリの不具合ではなかった**。原因は「別のテストが実際にファイルをゴミ箱へ捨てていた」こと。詳細と証拠は Phase 6 の Records 6f-4 | `[x]` 解決(2026-09-04) |
-| 6f-2 | `JobEngineTests` のキャンセル競合(50MB のコピーが先に終わると `JobCancelled` が来ない) | `[ ]` 未着手 |
+| 6f-2 | ~~`JobEngineTests` のキャンセル競合(50MB のコピーが先に終わると `JobCancelled` が来ない)~~ → コピー中の進捗通知の中からキャンセルを送り、先に終わらないようにした | `[x]` 解決(2026-12-24) |
 | 7a-1 | 全テスト並列実行時に Runtime テストが1件だけ落ちたことがある(7a.11 の作業中、特定できず。単独では6回連続 green)。6f-2 と並ぶ候補が `LoadPreviewTests.Rapid_successive_previews_only_load_the_one_the_cursor_settles_on`: 最初の `PreviewLoaded` が世代6であることを前提にしているが、ワーカー2本と世代ごとの Task のため、負荷下では前の世代の速いテキスト読みが取消前に届きうる(main の 593194e 由来、7a とは無関係) | `[ ]` 未着手 |
 | 6f-3 | ~~テストの `finally` にある無防備な `Directory.Delete`~~ → 共有ヘルパー `TempDirectory` を全テストアセンブリに導入し、89 箇所すべてを置換 | `[x]` 解決(2026-09-04) |
 | help | **キーバインドの一覧がどこにも無い。** 「コマンドを足したらキーとヘルプ項目の両方を足す」という規約の後半が未実装で、Ctrl+B / Ctrl+D / Space / Apps は**発見不可能**だった。**ステータスバーの文脈ヒントは 6e.7 で入った**(並べ替え・隠しファイル・ピン留め、並べ替えモード中はその操作)。一覧としてのヘルプ画面は 6e.9 で、判断により後回し | `[~]` 6e.9 |
 | 6c-12 | **TBD**: PDF / Office サムネイルの実機確認。ハンドラ(Office・Acrobat・PowerToys 等)が入った機で `.pdf` と `.docx` をプレビューし、ページが出ること・`Thumbs.db` が作られないことを確かめる。開発機にはハンドラが無く実施不可。Phase 6 の記録 6c-12 はこれを以て閉じた | `[ ]` TBD |
+| 7e-1 | **空フォルダーが別ドライブへの移動で消える。** `JobEngine` はファイルだけを走査するので、空フォルダー(フォルダー内の空フォルダーも)はコピー先に作られず、移動では元だけが消える。レポートは OK と出る。使い捨てテストで再現(2026-12-24)。同じドライブ内の移動は無関係 | `[ ]` 未着手 |
 | R-1 | ~~Phase 6 のコミットが main に一つもマージされていない~~ → 6d 完了時点(6a〜6d/6f/6g、43コミット)を main へ fast-forward | `[x]` 解決(2026-09-05) |
 
 ## 見送った案

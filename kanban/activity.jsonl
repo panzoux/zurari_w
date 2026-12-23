@@ -67,3 +67,5 @@
 {"timestamp":"2026-12-05T12:10:13.1434516+09:00","action":"move","task_id":17,"detail":"todo -\u003e in-progress"}
 {"timestamp":"2026-12-05T12:10:13.2932232+09:00","action":"create","task_id":29,"detail":"7e 取り消し / やり直し"}
 {"timestamp":"2026-12-24T00:12:27.8765013+09:00","action":"move","task_id":17,"detail":"in-progress -\u003e done"}
+{"timestamp":"2026-12-24T00:18:57.1311761+09:00","action":"move","task_id":29,"detail":"backlog -\u003e todo"}
+{"timestamp":"2026-12-24T00:23:05.5033797+09:00","action":"move","task_id":29,"detail":"todo -\u003e in-progress"}

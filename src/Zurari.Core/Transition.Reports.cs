@@ -6,32 +6,40 @@ namespace Zurari.Core;
 public static partial class Transition
 {
     private static (AppState, IReadOnlyList<Effect>) OperationFinished(
-        AppState state, OperationKind kind, DateTime finishedAt, ImmutableArray<OperationRecord> records)
+        AppState state, OperationKind kind, DateTime finishedAt, ImmutableArray<OperationRecord> records, ReversalPlan? plan)
     {
         if (records.IsDefaultOrEmpty)
         {
             return (state, NoEffects);
         }
 
-        var report = new OperationReport(state.NextReportId, kind, finishedAt, records);
-        var kept = ImmutableArray.CreateBuilder<OperationReport>(Math.Min(state.Reports.Length + 1, AppState.MaxReports));
-        kept.Add(report);
-        foreach (var older in state.Reports)
+        var report = new OperationReport(state.NextReportId, kind, finishedAt, records)
         {
-            if (kept.Count == AppState.MaxReports)
-            {
-                break;
-            }
-
-            kept.Add(older);
-        }
-
-        var next = state with { Reports = kept.ToImmutable(), NextReportId = state.NextReportId + 1 };
+            ReversalOf = plan?.ReportId,
+            IsUndo = plan?.IsUndo ?? false,
+        };
+        var marked = plan is null ? state : MarkReversed(state, plan, records);
+        var next = marked with { Reports = KeepLatest(report, marked.Reports), NextReportId = state.NextReportId + 1 };
 
         // The window stays on what it shows, unless that report just fell off the end.
         if (next.ReportView is { } view && next.ReportById(view.ReportId) is null)
         {
             next = next with { ReportView = null };
+        }
+        else if (plan is not null && next.ReportView is { Ticked.IsEmpty: false } shown
+            && shown.ReportId == plan.ReportId && next.ReportById(shown.ReportId) is { } changed)
+        {
+            // Rows ticked while it ran that are done now cannot stay ticked.
+            var ticked = shown.Ticked;
+            foreach (var row in shown.Ticked)
+            {
+                if (changed.Records[row].UndoFor(changed.Kind) is not UndoAvailability.Available)
+                {
+                    ticked = ticked.Remove(row);
+                }
+            }
+
+            next = next with { ReportView = shown with { Ticked = ticked } };
         }
 
         return (next, [new Effect.AppendOperationLog(report)]);
@@ -60,7 +68,7 @@ public static partial class Transition
         }
 
         var cursor = Math.Clamp(view.Cursor + delta, 0, report.Records.Length - 1);
-        return cursor == view.Cursor ? state : state with { ReportView = view with { Cursor = cursor } };
+        return cursor == view.Cursor ? state : state with { ReportView = view with { Cursor = cursor, Message = null } };
     }
 
     private static AppState ReportSwitch(AppState state, int delta)
@@ -88,7 +96,10 @@ public static partial class Transition
         var target = Math.Clamp(at + delta, 0, state.Reports.Length - 1);
         return target == at
             ? state
-            : state with { ReportView = view with { ReportId = state.Reports[target].Id, Cursor = 0 } };
+            : state with
+            {
+                ReportView = view with { ReportId = state.Reports[target].Id, Cursor = 0, Ticked = [], Message = null },
+            };
     }
 
     private static AppState ReportSelect(AppState state, int index)
@@ -102,7 +113,7 @@ public static partial class Transition
             return state;
         }
 
-        return state with { ReportView = view with { Cursor = index } };
+        return state with { ReportView = view with { Cursor = index, Message = null } };
     }
 
     private static (AppState, IReadOnlyList<Effect>) ReportConfirm(AppState state)
@@ -136,7 +147,8 @@ public static partial class Transition
             return destination;
         }
 
-        if (kind is OperationKind.Delete or OperationKind.Purge && record.Outcome == OperationOutcome.Ok)
+        // Deleted, or recycled by an undo.
+        if ((kind is OperationKind.Delete or OperationKind.Purge || record.Redo is not null) && record.Outcome == OperationOutcome.Ok)
         {
             return record.Source is { } gone ? Path.GetDirectoryName(gone) : null;
         }

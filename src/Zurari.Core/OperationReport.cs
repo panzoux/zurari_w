@@ -52,6 +52,12 @@ public abstract record Reversal
     /// rather than deleted, so an undo made by mistake can still be recovered.
     /// </summary>
     public sealed record Recycle(string Path) : Reversal;
+
+    /// <summary>Copy <paramref name="From"/> to <paramref name="To"/> again - the redo of a copy.</summary>
+    public sealed record CopyAgain(string From, string To) : Reversal;
+
+    /// <summary>Make the empty folder <paramref name="Path"/> again - the redo of a new folder.</summary>
+    public sealed record MakeFolder(string Path) : Reversal;
 }
 
 /// <summary>Whether a row can be undone: ✓, × (with why), or - (never).</summary>
@@ -66,6 +72,13 @@ public abstract record UndoAvailability
 
     /// <summary>×: the kind of operation can be undone, but this row cannot - <paramref name="Reason"/>.</summary>
     public sealed record Unavailable(string Reason) : UndoAvailability;
+
+    /// <summary>済: already undone (or redone); the report that did it carries the way back.</summary>
+    public sealed record Reversed : UndoAvailability
+    {
+        /// <summary>The one instance.</summary>
+        public static readonly Reversed Instance = new();
+    }
 
     /// <summary>-: nothing to undo (a failed or skipped row, a permanent delete).</summary>
     public sealed record NotApplicable : UndoAvailability
@@ -97,6 +110,24 @@ public sealed record OperationRecord(
     bool Overwrote = false)
 {
     /// <summary>
+    /// A folder went into a same-named one that was already there, so the result holds things this
+    /// operation did not bring.
+    /// </summary>
+    public bool Merged { get; init; }
+
+    /// <summary>On an undo's row: what would do the operation again. <c>null</c> everywhere else.</summary>
+    public Reversal? Redo { get; init; }
+
+    /// <summary>This row has been undone (or redone) since.</summary>
+    public bool Reversed { get; init; }
+
+    /// <summary>
+    /// Why the last attempt to undo this row did not work. It may be tried again, but it no longer
+    /// holds up the operations before it.
+    /// </summary>
+    public string? Refusal { get; init; }
+
+    /// <summary>
     /// Whether this row of a <paramref name="kind"/> operation can be undone, and how. Pure: decided
     /// from what the producer reported, not from the disk as it is now - 7e checks that just before
     /// undoing.
@@ -108,6 +139,16 @@ public sealed record OperationRecord(
             return UndoAvailability.NotApplicable.Instance;
         }
 
+        if (Reversed)
+        {
+            return UndoAvailability.Reversed.Instance;
+        }
+
+        if (Redo is { } again)
+        {
+            return new UndoAvailability.Available(again);
+        }
+
         if (kind == OperationKind.Delete)
         {
             return new UndoAvailability.Unavailable("ごみ箱からの復元はまだできません。ごみ箱から戻してください");
@@ -116,6 +157,11 @@ public sealed record OperationRecord(
         if (Overwrote)
         {
             return new UndoAvailability.Unavailable("行き先に同名の項目があった (上書き・両方残す) ため戻せません");
+        }
+
+        if (Merged)
+        {
+            return new UndoAvailability.Unavailable("行き先に同名のフォルダーがあり、中身が混ざったため戻せません");
         }
 
         if (SkippedInside > 0)
@@ -145,6 +191,29 @@ public sealed record OperationRecord(
 /// <param name="Records">One row per top-level item, in the order they were handled.</param>
 public sealed record OperationReport(int Id, OperationKind Kind, DateTime FinishedAt, ImmutableArray<OperationRecord> Records)
 {
+    /// <summary>The report this one undid or redid (7e), or <c>null</c> for an ordinary operation.</summary>
+    public int? ReversalOf { get; init; }
+
+    /// <summary>An undo: <c>u</c> on it is a redo.</summary>
+    public bool IsUndo { get; init; }
+
+    /// <summary>Rows that can be undone and have not been refused: they come before older operations.</summary>
+    public bool HasOpenRows
+    {
+        get
+        {
+            foreach (var record in Records)
+            {
+                if (record.Refusal is null && record.UndoFor(Kind) is UndoAvailability.Available)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     /// <summary>Rows whose undo is ✓.</summary>
     public int UndoableCount
     {
@@ -179,4 +248,13 @@ public sealed record ReportViewState(PaneId Pane, int ReportId, int Cursor)
     /// report's rows do.
     /// </summary>
     public bool OnReports { get; init; }
+
+    /// <summary>The ticked rows of the shown report (7e): what <c>u</c> works on. Empty: the highlighted row.</summary>
+    public ImmutableSortedSet<int> Ticked { get; init; } = [];
+
+    /// <summary>An undo waiting for its check or for the user's answer, or <c>null</c>.</summary>
+    public ReversalCheck? Check { get; init; }
+
+    /// <summary>Why <c>u</c> did nothing, shown in the detail line until the next key.</summary>
+    public string? Message { get; init; }
 }

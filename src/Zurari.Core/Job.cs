@@ -129,4 +129,8 @@ public sealed record Job(
     string? CurrentFile = null,
     string? Error = null,
     int SkippedFiles = 0,
-    ConflictItem? Conflict = null);
+    ConflictItem? Conflict = null)
+{
+    /// <summary>The undo or redo this job runs (7e), or <c>null</c> for a copy or a move.</summary>
+    public ReversalPlan? Reversal { get; init; }
+}

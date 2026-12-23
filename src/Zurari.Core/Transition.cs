@@ -216,6 +216,11 @@ public static partial class Transition
             Msg.ImageMounted m => ReloadDrivePanes(state with { RevealTarget = new Reveal(m.DriveRoot, null, Location.Drives.Instance) }),
             Msg.NoticeRaised m => (state with { Notice = m.Message }, NoEffects),
             Msg.DismissNotice => (state.Notice is null ? state : state with { Notice = null }, NoEffects),
+            Msg.ReportToggleTick => (ReportToggleTick(state), NoEffects),
+            Msg.ReportTickAll => (ReportTickAll(state), NoEffects),
+            Msg.ReportUndo => ReportUndo(state),
+            Msg.ReversalsChecked m => ReversalsChecked(state, m.JobId, m.Blocked),
+            Msg.ReversalAnswered m => ReversalAnswered(state, m.Go),
             Msg.OpenPicker m => OpenPicker(state, m.Kind),
             Msg.PickerTextChanged m => PickerTextChanged(state, m.Text),
             Msg.PickerStep m => (PickerStep(state, m.Delta), NoEffects),
@@ -228,7 +233,7 @@ public static partial class Transition
             Msg.EndAddress m => EndAddress(state, m.Submit),
             Msg.JumpResolved m => JumpResolved(state, m.Pane, m.Directory, m.RevealName, m.Select),
             Msg.JumpFailed m => (JumpFailed(state, m.Path, m.Error), NoEffects),
-            Msg.OperationFinished m => OperationFinished(state, m.Kind, m.FinishedAt, m.Records),
+            Msg.OperationFinished m => OperationFinished(state, m.Kind, m.FinishedAt, m.Records, m.Plan),
             Msg.OpenReports => (OpenReports(state), NoEffects),
             Msg.ReportStep m => (ReportStep(state, m.Delta), NoEffects),
             Msg.ReportSwitch m => (ReportSwitch(state, m.Delta), NoEffects),
@@ -1548,7 +1553,7 @@ public static partial class Transition
             return (state, NoEffects);
         }
 
-        return (state, [new Effect.CancelJob(jobId)]);
+        return (state, [job.Reversal is { Recycles: true } ? new Effect.CancelRecycle(jobId) : new Effect.CancelJob(jobId)]);
     }
 
     private static AppState JobDismissed(AppState state, int jobId)

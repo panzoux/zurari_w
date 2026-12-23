@@ -245,6 +245,20 @@ public class TransitionProperties
         Gen.Const<Msg>(new Msg.ReportConfirm()),
         Gen.OneOfConst(1, -1, 10).Select(d => (Msg)new Msg.ReportMove(d)),
         Gen.Bool.Select(b => (Msg)new Msg.ReportFocus(b)),
+        Gen.Select(GenRecord, Gen.Int[1, 3], Gen.Int[-1, 3], Gen.Bool)
+            .Select(t => (Msg)new Msg.OperationFinished(
+                OperationKind.Move,
+                new DateTime(2026, 12, 5, 14, 33, 0),
+                [t.Item1],
+                new ReversalPlan(
+                    99, t.Item2, OperationKind.Move, t.Item4, default,
+                    [new ReversalItem(t.Item3, new Reversal.MoveBack(@"C:\b\x.txt", @"C:\a\x.txt"), t.Item1)]))),
+        Gen.Const<Msg>(new Msg.ReportToggleTick()),
+        Gen.Const<Msg>(new Msg.ReportTickAll()),
+        Gen.Const<Msg>(new Msg.ReportUndo()),
+        Gen.Select(Gen.Int[1, 4], Gen.Int[-1, 2].Array[0, 2])
+            .Select(t => (Msg)new Msg.ReversalsChecked(t.Item1, [.. Array.ConvertAll(t.Item2, row => new ReversalBlock(row, "gone"))])),
+        Gen.Bool.Select(b => (Msg)new Msg.ReversalAnswered(b)),
         Gen.Const<Msg>(new Msg.CloseReports()));
 
     private static Gen<OperationRecord> GenRecord => Gen.Select(
@@ -420,6 +434,12 @@ public class TransitionProperties
                     Assert.Equal(e with { Sources = default }, r with { Sources = default });
                     Assert.Equal(e.Sources, r.Sources);
                     break;
+                case Effect.CheckReversals e:
+                    AssertPlansEqual(e.Plan, Assert.IsType<Effect.CheckReversals>(actual[i]).Plan);
+                    break;
+                case Effect.RunReversals e:
+                    AssertPlansEqual(e.Plan, Assert.IsType<Effect.RunReversals>(actual[i]).Plan);
+                    break;
                 case Effect.SetCollapsedGroups e:
                     var g = Assert.IsType<Effect.SetCollapsedGroups>(actual[i]);
                     Assert.Equal(e with { Groups = default }, g with { Groups = default });
@@ -437,6 +457,16 @@ public class TransitionProperties
         }
     }
 
+    private static void AssertPlansEqual(ReversalPlan? expected, ReversalPlan? actual)
+    {
+        Assert.Equal(expected is null, actual is null);
+        if (expected is not null && actual is not null)
+        {
+            Assert.Equal(expected with { Items = default }, actual with { Items = default });
+            Assert.Equal(expected.Items, actual.Items);
+        }
+    }
+
     // ImmutableArray<T> and ImmutableHashSet<T> compare by reference under record equality, so two
     // independently built states with equal content would compare unequal. Every such member is
     // blanked on a copy, which leaves record equality to cover every scalar member - a field added
@@ -445,14 +475,23 @@ public class TransitionProperties
     private static void AssertStatesEqual(AppState expected, AppState actual)
     {
         Assert.Equal(
-            expected with { Panes = default, Jobs = default, CursorMemory = default, CutPending = default, History = default, Picker = null, Reports = default },
-            actual with { Panes = default, Jobs = default, CursorMemory = default, CutPending = default, History = default, Picker = null, Reports = default });
+            expected with { Panes = default, Jobs = default, CursorMemory = default, CutPending = default, History = default, Picker = null, Reports = default, ReportView = null },
+            actual with { Panes = default, Jobs = default, CursorMemory = default, CutPending = default, History = default, Picker = null, Reports = default, ReportView = null });
         Assert.Equal(expected.History, actual.History);
         Assert.Equal(expected.Reports.Length, actual.Reports.Length);
         for (var r = 0; r < expected.Reports.Length; r++)
         {
             Assert.Equal(expected.Reports[r] with { Records = default }, actual.Reports[r] with { Records = default });
             Assert.Equal(expected.Reports[r].Records, actual.Reports[r].Records);
+        }
+
+        Assert.Equal(expected.ReportView is null, actual.ReportView is null);
+        if (expected.ReportView is { } ev && actual.ReportView is { } av)
+        {
+            Assert.Equal(ev with { Ticked = [], Check = null }, av with { Ticked = [], Check = null });
+            Assert.Equal(ev.Ticked, av.Ticked);
+            AssertPlansEqual(ev.Check?.Plan, av.Check?.Plan);
+            Assert.Equal(ev.Check?.Blocked, av.Check?.Blocked);
         }
 
         Assert.Equal(expected.Picker is null, actual.Picker is null);
@@ -471,7 +510,8 @@ public class TransitionProperties
         {
             var ej = expected.Jobs[j];
             var aj = actual.Jobs[j];
-            Assert.Equal(ej with { Sources = default }, aj with { Sources = default });
+            AssertPlansEqual(ej.Reversal, aj.Reversal);
+            Assert.Equal(ej with { Sources = default, Reversal = null }, aj with { Sources = default, Reversal = null });
             Assert.Equal(ej.Sources, aj.Sources);
         }
 

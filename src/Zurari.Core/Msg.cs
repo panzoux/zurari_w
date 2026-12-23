@@ -636,9 +636,10 @@ public abstract record Msg
     /// An operation ended (7d): one row per top-level item, stamped <paramref name="FinishedAt"/> by
     /// whoever performed it. Becomes the newest of <see cref="AppState.Reports"/> and is appended to
     /// the operation log. Sent before the operation's own completion message. No rows, no report.
+    /// An undo or a redo (7e) also names its <paramref name="Plan"/>, one row per item of it.
     /// </summary>
     public sealed record OperationFinished(
-        OperationKind Kind, DateTime FinishedAt, ImmutableArray<OperationRecord> Records) : Msg;
+        OperationKind Kind, DateTime FinishedAt, ImmutableArray<OperationRecord> Records, ReversalPlan? Plan = null) : Msg;
 
     /// <summary>Shift+L: the report window on the newest report; a notice when there is none.</summary>
     public sealed record OpenReports : Msg;
@@ -669,6 +670,27 @@ public abstract record Msg
 
     /// <summary>← (<paramref name="Reports"/>) or → in the report window: which column has the keys.</summary>
     public sealed record ReportFocus(bool Reports) : Msg;
+
+    /// <summary>Space in the report window: ticks or unticks the highlighted row, if it can be undone.</summary>
+    public sealed record ReportToggleTick : Msg;
+
+    /// <summary><c>a</c> in the report window: ticks every row that can be undone, or clears them.</summary>
+    public sealed record ReportTickAll : Msg;
+
+    /// <summary>
+    /// <c>u</c> in the report window: undoes the ticked rows (or the highlighted one) - or, on an
+    /// undo's own report, does them again. Checked first; see <see cref="ReversalsChecked"/>.
+    /// </summary>
+    public sealed record ReportUndo : Msg;
+
+    /// <summary>
+    /// The answer to <see cref="Effect.CheckReversals"/>: the rows that cannot be put back as the disk
+    /// is now. None: it starts at once; otherwise the window asks.
+    /// </summary>
+    public sealed record ReversalsChecked(int JobId, ImmutableArray<ReversalBlock> Blocked) : Msg;
+
+    /// <summary>続行 (<paramref name="Go"/>) or 中止, when some rows cannot be put back.</summary>
+    public sealed record ReversalAnswered(bool Go) : Msg;
 
     /// <summary>Esc: closes the report window.</summary>
     public sealed record CloseReports : Msg;

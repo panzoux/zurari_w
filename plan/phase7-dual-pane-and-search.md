@@ -22,7 +22,7 @@ zrr(TUI版)の操作体験の核 — 二画面分割と、キーボードでの�
 | **7b** | **インクリメンタル検索 / Leap**: 共通マッチャ(AND セグメント・regex は NonBacktracking)、migemo(cmigemo → 内蔵 rustmigemo 移植 + BSD 辞書)、`/` 検索、Leap(F3) | `[x]` | [phase7b-search-leap.md](phase7b-search-leap.md) |
 | 7c | ジャンプ一覧: 履歴、ブックマーク(= 既存のピン)、`ListPicker`、アドレスバー(Ctrl+L)、非分割時の `c`/`m` 宛先ピッカー | `[x]` | [phase7c-jump-lists.md](phase7c-jump-lists.md) |
 | 7d | 操作レポート(Shift+L): rwf 7.6 の Operation Report 方式。操作ごとのレポート(行ごとに結果と取り消し可否)、専用ウィンドウ、operations.log | `[~]` 実機確認待ち | [phase7d-operation-log.md](phase7d-operation-log.md) |
-| 7e | 取り消し / やり直し: 最新レポートから、行を選んで(Space / `a` 全選択)、事前検証してジョブとして実行 | `[ ]` | [phase7e-undo-redo.md](phase7e-undo-redo.md) |
+| 7e | 取り消し / やり直し: 新しい操作から順に、行を選んで(Space / `a` 全選択)、事前検証してジョブとして実行 | `[~]` 実装済み・実機確認待ち | [phase7e-undo-redo.md](phase7e-undo-redo.md) |
 
 ## 主な決定(詳細と理由は設計書)
 

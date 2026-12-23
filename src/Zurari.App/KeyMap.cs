@@ -129,7 +129,7 @@ internal static class KeyMap
     /// The message for a key the report window owns (7d), or <c>null</c>. Its two columns work like the
     /// main window's: ← / → move between the reports and the rows, ↑↓ (Ctrl+P / Ctrl+N, PageUp /
     /// PageDown by ten) within the focused one, Enter goes into a report or to a row's item, Esc
-    /// closes. Space, <c>a</c> and <c>u</c> are 7e's (tick, tick all, undo).
+    /// closes. Space ticks a row, <c>a</c> all of them, <c>u</c> undoes or redoes them (7e).
     /// </summary>
     public static Msg? ResolveReportKey(Key key, ModifierKeys modifiers) => (key, modifiers) switch
     {
@@ -140,7 +140,18 @@ internal static class KeyMap
         (Key.Left, ModifierKeys.None) => new Msg.ReportFocus(Reports: true),
         (Key.Right, ModifierKeys.None) => new Msg.ReportFocus(Reports: false),
         (Key.Enter, ModifierKeys.None) => new Msg.ReportConfirm(),
+        (Key.Space, ModifierKeys.None) => new Msg.ReportToggleTick(),
+        (Key.A, ModifierKeys.None) => new Msg.ReportTickAll(),
+        (Key.U, ModifierKeys.None) => new Msg.ReportUndo(),
         (Key.Escape, ModifierKeys.None) or (Key.L, ModifierKeys.Shift) => new Msg.CloseReports(),
+        _ => null,
+    };
+
+    /// <summary>The message for a key while an undo asks (7e): Y goes ahead with the rest, N or Esc does nothing.</summary>
+    public static Msg? ResolveReversalKey(Key key, ModifierKeys modifiers) => (key, modifiers) switch
+    {
+        (Key.Y, ModifierKeys.None) => new Msg.ReversalAnswered(Go: true),
+        (Key.N, ModifierKeys.None) or (Key.Escape, ModifierKeys.None) => new Msg.ReversalAnswered(Go: false),
         _ => null,
     };
 

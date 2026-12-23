@@ -980,8 +980,14 @@ public sealed record AppState
     /// </summary>
     public ImmutableArray<OperationReport> Reports { get; init; } = [];
 
-    /// <summary>How many reports <see cref="Reports"/> keeps (rwf's default undo history).</summary>
-    public const int MaxReports = 10;
+    /// <summary>
+    /// How many operations <see cref="Reports"/> keeps (rwf's default undo history). Undos and redos
+    /// do not count, or undoing would push out what is left to undo.
+    /// </summary>
+    public const int MaxOperations = 10;
+
+    /// <summary>How many reports <see cref="Reports"/> keeps in all, undos and redos included.</summary>
+    public const int MaxReports = 40;
 
     /// <summary>The <see cref="OperationReport.Id"/> the next report gets.</summary>
     public int NextReportId { get; init; } = 1;
@@ -1371,6 +1377,20 @@ public sealed record AppState
         else if (view.Cursor < 0 || view.Cursor >= shown.Records.Length)
         {
             violations.Add($"ReportView.Cursor {view.Cursor} does not fit {shown.Records.Length} rows.");
+        }
+        else
+        {
+            foreach (var row in view.Ticked)
+            {
+                if (row < 0 || row >= shown.Records.Length)
+                {
+                    violations.Add($"ReportView ticks row {row} of {shown.Records.Length}.");
+                }
+                else if (shown.Records[row].UndoFor(shown.Kind) is not UndoAvailability.Available)
+                {
+                    violations.Add($"ReportView ticks row {row}, which cannot be undone.");
+                }
+            }
         }
 
         if (Picker is not null || Address is not null)

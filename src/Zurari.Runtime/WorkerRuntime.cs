@@ -528,6 +528,9 @@ public sealed class WorkerRuntime : IDisposable
             case Effect.RenameEntry renameEntry:
                 ExecuteRename(renameEntry);
                 break;
+            case Effect.CheckReversals check:
+                _post(new Msg.ReversalsChecked(check.Plan.JobId, ReversalPreflight.Check(check.Plan)));
+                break;
             case Effect.CreateFolder createFolder:
                 ExecuteCreateFolder(createFolder);
                 break;

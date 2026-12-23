@@ -59,4 +59,40 @@ public class OperationReportViewTests
         Assert.Equal(1, view.RowCount);
         Assert.Equal(1, view.SelectedReport);
     }
+
+    [StaFact]
+    public void Ticks_are_drawn_without_rebuilding_and_only_on_rows_that_can_be_undone()
+    {
+        var view = new OperationReportView();
+        using var host = new TestWindow(view);
+        ReportRowItem[] rows = [Rows[0], Rows[0], Rows[1], Rows[0] with { Undo = ReportUndoMark.Done, Tone = ReportRowTone.Dim }];
+        view.Show("移動 レポート", string.Empty, Reports, 0, rows, 0, string.Empty, rowsFocused: true, string.Empty);
+        Assert.StartsWith("☐|", view.RowText(1));
+        Assert.StartsWith("|", view.RowText(2));
+        Assert.EndsWith("|済", view.RowText(3));
+
+        view.Show(
+            "移動 レポート", string.Empty, Reports, 0, rows, 0, string.Empty, rowsFocused: true, string.Empty,
+            new HashSet<int> { 0, 1 }, "やり直し");
+        Assert.StartsWith("☑|", view.RowText(0));
+        Assert.StartsWith("☑|", view.RowText(1));
+        Assert.Equal("やり直し", view.UndoHeading);
+
+        // The cursor's colour wins; another ticked row has the main window's marked colour.
+        Assert.Same(CursorBrushes.Strong, view.RowBackground(reports: false, 0));
+        Assert.Equal("#FFCCE8FF", view.RowBackground(reports: false, 1)!.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [StaFact]
+    public void The_undo_question_offers_to_go_on_only_when_something_is_left()
+    {
+        var dialog = new ReversalDialog();
+        using var host = new TestWindow(dialog);
+        dialog.Show("取り消し: 移動  1 件は戻せません", "b.txt  同名", canGo: false, "N / Esc 閉じる");
+        Assert.False(dialog.CanGo);
+        Assert.Contains("b.txt  同名", dialog.ShownText);
+
+        dialog.Show("取り消し: 移動", "b.txt  同名", canGo: true, "Y");
+        Assert.True(dialog.CanGo);
+    }
 }
