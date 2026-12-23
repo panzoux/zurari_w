@@ -581,6 +581,7 @@ public class SplitTests
         [
             (SplitWith(Mixed(@"C:\src", cursor: 1), Mixed(@"D:\dst", cursor: 0)), 0),
             (SplitWith(Mixed(@"C:\src", cursor: 1), Mixed(@"D:\dst", cursor: 1)), null),
+            (SplitWith(Mixed(@"C:\src", cursor: 1), DriveList(@"D:\")), 0),
             (WentLeftOf("c"), 1),
             (WentLeftOf("b"), null),
             (SplitWith(Mixed(@"C:\src", cursor: 1), Mixed(@"C:\src", cursor: 1)), null),
@@ -697,13 +698,25 @@ public class SplitTests
     }
 
     [Fact]
-    public void Refuses_when_the_other_pane_is_the_drive_list_on_a_drive_row()
+    public void A_drive_under_the_other_panes_cursor_is_the_destination()
     {
-        var drives = new Column(
-            Location.Drives.Instance, [new Entry(@"C:", EntryKind.Drive)], Cursor: 0, Load: LoadState.Loaded);
+        var (next, effects) = Transition.Apply(
+            SplitWith(Mixed(@"C:\src", cursor: 1), DriveList(@"D:\")), new Msg.CopyToOtherPane(IsMove: false));
 
-        AssertRefused(SplitWith(Mixed(@"C:\src", cursor: 1), drives), "ここには");
+        Assert.Equal(@"D:\", Assert.Single(TestEffects.Of<Effect.RunFileJob>(effects)).DestDir);
+        Assert.Null(next.Notice);
+
+        // Already at the root of that drive.
+        AssertRefused(SplitWith(Mixed(@"D:\", cursor: 1), DriveList(@"D:\")), "同じフォルダー");
+
+        // The bin is a row of the same list, but not a folder.
+        var bin = new Entry("bin", EntryKind.Directory, Target: Location.RecycleBin.Instance);
+        AssertRefused(
+            SplitWith(Mixed(@"C:\src", cursor: 1), DriveList(@"D:\") with { Entries = [bin] }), "ここには");
     }
+
+    private static Column DriveList(string drive) => new(
+        Location.Drives.Instance, [new Entry(drive, EntryKind.Drive)], Cursor: 0, Load: LoadState.Loaded);
 
     [Fact]
     public void A_mark_hidden_by_the_view_is_not_copied()

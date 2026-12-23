@@ -208,3 +208,6 @@ and `scripts/check.ps1` green; new Msgs go into `GenMsg`; no LINQ.
   column, so it sits on the next column's row in the case above; no frame when the destination is a
   column's own folder or the transfer would be refused. Keys and screen share one rule
   (`Transition.CurrentTransferDestination`).
+- 2026-12-23: hands-on: no blue frame with the other pane's cursor on a drive. `c` / `m` refused the
+  drive list there; the drive or favorite under the cursor is now the destination, so it is framed
+  too. The bin row, deleted folders and section headers are still refused.

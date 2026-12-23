@@ -170,14 +170,14 @@ public static partial class Transition
     /// The folder in <paramref name="other"/> that <paramref name="sources"/> go to: the one under its
     /// focused column's cursor, else that column's own (zrr's ResolvePaneDirectory) - except when the
     /// sources are already there and the next column's cursor is on a folder that can take them.
-    /// <c>null</c> when the focused column is not itself a real directory (the drive list, the bin).
+    /// <c>null</c> when that leaves no real folder (the bin; the drive list with no drive under the cursor).
     /// </summary>
     /// <remarks>
     /// <para>
     /// Not simply the column's location: the path bar shows the folder under the cursor, and zrr
-    /// shipped a bug where copying went one level above what the screen said. But never descend from
-    /// a column that is not a real folder: a deleted folder in the bin looks like a directory, and a
-    /// drive row would make the drive list a destination, which Ctrl+V refuses too.
+    /// shipped a bug where copying went one level above what the screen said. A drive or favorite in
+    /// the drive list counts the same way. Never a row of the bin: a deleted folder looks like a
+    /// directory, but is not somewhere to put things.
     /// </para>
     /// <para>
     /// The exception: after going left, the column that was left keeps its cursor on screen, and that
@@ -186,12 +186,21 @@ public static partial class Transition
     /// </remarks>
     private static TransferDestination? DestinationIn(Pane other, ImmutableArray<string> sources)
     {
-        if (other.FocusedColumnOrNull is not { Location.FilesystemPath: { } own })
+        if (other.FocusedColumnOrNull is not { } column)
         {
             return null;
         }
 
-        var first = FolderUnderCursor(other, other.FocusedColumn) ?? new TransferDestination(own, null);
+        if (FolderUnderCursor(other, other.FocusedColumn) is not { } first)
+        {
+            if (column.Location.FilesystemPath is not { } own)
+            {
+                return null;
+            }
+
+            first = new TransferDestination(own, null);
+        }
+
         return FilterDropSources(first.Path, sources).IsEmpty
             && FolderUnderCursor(other, other.FocusedColumn + 1) is { } shown
             && CanReceiveAll(shown.Path, sources)
@@ -199,10 +208,10 @@ public static partial class Transition
                 : first;
     }
 
-    /// <summary>The folder under the cursor of one real-directory column, or <c>null</c>.</summary>
+    /// <summary>The folder under the cursor of one column, or <c>null</c>; never one in the bin.</summary>
     private static TransferDestination? FolderUnderCursor(Pane pane, int index) =>
         index < pane.Columns.Length
-            && pane.Columns[index] is { Location.FilesystemPath: not null } column
+            && pane.Columns[index] is { Location: not Location.RecycleBin } column
             && ChildOfCursor(column) is { FilesystemPath: { } path }
                 ? new TransferDestination(path, pane.Ref(index))
                 : null;
