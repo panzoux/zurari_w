@@ -56,12 +56,12 @@ One operation's reversals are all of one type, so each run goes to exactly one e
 
 | | Item | Status | Commit |
 |---|---|---|---|
-| 7e.0 | This plan and the mock | `[x]` approved 2026-12-24 | (this commit) |
-| 7e.1 | Core: rows ticked / undone, which report is next, redo reversals, Msgs, invariants, `GenMsg` | `[x]` | (this commit) |
-| 7e.2 | Runtime: `ReversalCheck`; the job engine runs reversals without overwriting | `[x]` | (this commit) |
-| 7e.3 | Shell: recycle as a reversal; effect routing | `[x]` | (this commit) |
-| 7e.4 | Controls + App: check marks, 済, the confirm dialog, keys and hints | `[x]` | (this commit) |
-| 7e.5 | E2E in a temporary folder: move, copy, rename, new folder - undo, redo, undo; two operations back | `[x]` | (this commit) |
+| 7e.0 | This plan and the mock | `[x]` approved 2026-12-24 | `537bdb4` |
+| 7e.1 | Core: rows ticked / undone, which report is next, redo reversals, Msgs, invariants, `GenMsg` | `[x]` | `537bdb4` |
+| 7e.2 | Runtime: `ReversalCheck`; the job engine runs reversals without overwriting | `[x]` | `537bdb4` |
+| 7e.3 | Shell: recycle as a reversal; effect routing | `[x]` | `537bdb4` |
+| 7e.4 | Controls + App: check marks, 済, the confirm dialog, keys and hints | `[x]` | `537bdb4` |
+| 7e.5 | E2E in a temporary folder: move, copy, rename, new folder - undo, redo, undo; two operations back | `[x]` | `537bdb4` |
 | 7e.6 | Hands-on in the user's test folder; roadmap and summary | `[ ]` | |
 
 # Records

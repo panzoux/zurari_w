@@ -159,7 +159,8 @@ public sealed partial class JobEngine : IDisposable
                 return;
             }
 
-            var (files, totalBytes, scanSkipped) = ScanSources(effect.Sources);
+            var (entries, totalBytes, scanSkipped) = ScanSources(effect.Sources);
+            var files = entries.FindAll(entry => !entry.IsDirectory);
             var sameVolumeMove = effect.Kind == JobKind.Move && AllSameVolume(effect.Sources, effect.DestDir);
             var conflicts = ComputeConflicts(effect, files, sameVolumeMove);
             var plan = AskConflicts(effect, conflicts, token);
@@ -186,7 +187,7 @@ public sealed partial class JobEngine : IDisposable
             }
             else
             {
-                CopyFiles(files, effect.DestDir, progress, plan, token);
+                CopyEntries(entries, effect.DestDir, progress, plan, token);
                 if (effect.Kind == JobKind.Move)
                 {
                     DeleteCopiedSources(files, progress.CopiedSourcePaths, effect.Sources);
@@ -253,7 +254,7 @@ public sealed partial class JobEngine : IDisposable
 
     /// <summary>
     /// Sources whose destination already exists, in transfer order - computed the same way
-    /// <see cref="MoveSameVolume"/> or <see cref="CopyFiles"/> meets them, without transferring
+    /// <see cref="MoveSameVolume"/> or <see cref="CopyEntries"/> meets them, without transferring
     /// anything. Each is asked about by <see cref="AskConflicts"/>.
     /// </summary>
     private static List<ConflictCandidate> ComputeConflicts(
@@ -529,26 +530,31 @@ public sealed partial class JobEngine : IDisposable
         return separatorIndex < 0 ? relativePath : relativePath[..separatorIndex];
     }
 
-    private static void CopyFiles(
-        List<ScannedFile> files, string destDir, JobProgressState progress, Dictionary<string, string?> plan, CancellationToken token)
+    /// <summary>
+    /// Copies what the scan found, in its order: a folder comes before what is in it and is made even
+    /// when it is empty - a move deletes the source folder afterwards, so one not made would be lost.
+    /// </summary>
+    private static void CopyEntries(
+        List<ScannedFile> entries, string destDir, JobProgressState progress, Dictionary<string, string?> plan, CancellationToken token)
     {
-        string? lastTop = null;
-        foreach (var file in files)
+        foreach (var file in entries)
         {
             token.ThrowIfCancellationRequested();
 
             var top = TopName(file.RelativePath);
             progress.Items?.Started(top);
-            if (!string.Equals(top, lastTop, StringComparison.OrdinalIgnoreCase))
+            if (file.IsDirectory)
             {
-                // Looked at before the first file of each item goes in: a folder already there will
-                // hold both, and recycling or moving it back would take what was there before too.
-                lastTop = top;
-                if (!string.Equals(top, file.RelativePath, StringComparison.OrdinalIgnoreCase)
-                    && Directory.Exists(Path.Combine(destDir, top)))
+                // A folder already there will hold both, and recycling or moving it back would take
+                // what was there before too.
+                var folder = Path.Combine(destDir, file.RelativePath);
+                if (string.Equals(top, file.RelativePath, StringComparison.OrdinalIgnoreCase) && Directory.Exists(folder))
                 {
                     progress.Items?.Merged(top);
                 }
+
+                Directory.CreateDirectory(folder);
+                continue;
             }
 
             var destPath = Path.Combine(destDir, file.RelativePath);
@@ -700,7 +706,7 @@ public sealed partial class JobEngine : IDisposable
         }
     }
 
-    private static (List<ScannedFile> Files, long TotalBytes, int ScanSkipped) ScanSources(
+    private static (List<ScannedFile> Entries, long TotalBytes, int ScanSkipped) ScanSources(
         ImmutableArray<string> sources)
     {
         var files = new List<ScannedFile>();
@@ -751,6 +757,7 @@ public sealed partial class JobEngine : IDisposable
             return;
         }
 
+        files.Add(new ScannedFile(dirPath, relBase, 0, IsDirectory: true));
         foreach (var entry in entries)
         {
             var name = Path.GetFileName(entry);
@@ -800,7 +807,7 @@ public sealed partial class JobEngine : IDisposable
         _engineCts.Dispose();
     }
 
-    private sealed record ScannedFile(string FullPath, string RelativePath, long Size);
+    private sealed record ScannedFile(string FullPath, string RelativePath, long Size, bool IsDirectory = false);
 
     /// <summary>
     /// What happened to each top-level source - one report row each (7d): files copied, skipped

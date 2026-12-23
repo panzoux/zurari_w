@@ -49,6 +49,44 @@ public class JobEngineTests
         return engine;
     }
 
+    /// <summary>7e-1: they were not made at the destination, and a move between drives then deleted the source.</summary>
+    [Theory]
+    [InlineData(JobKind.Copy, "")]
+    [InlineData(JobKind.Move, @"\\?\")]
+    public void Empty_folders_arrive_too_alone_or_inside_another(JobKind kind, string destPrefix)
+    {
+        var dir = CreateTempDir();
+        try
+        {
+            var src = Path.Combine(dir, "src");
+            var dest = Path.Combine(dir, "dest");
+            var alone = Path.Combine(src, "alone");
+            var full = Path.Combine(src, "full");
+            Directory.CreateDirectory(alone);
+            Directory.CreateDirectory(Path.Combine(full, "empty", "deeper"));
+            File.WriteAllText(Path.Combine(full, "a.txt"), "a");
+            Directory.CreateDirectory(dest);
+
+            // \\?\C:\ has another root than C:\, so the engine takes the way it takes between drives.
+            var queue = new ConcurrentQueue<Msg>();
+            using var engine = new JobEngine(queue.Enqueue);
+            engine.Submit(new Effect.RunFileJob(1, kind, [alone, full], destPrefix + dest));
+            var report = (Msg.OperationFinished)WaitForMsg<Msg.OperationFinished>(queue, TimeSpan.FromSeconds(10));
+            WaitForMsg<Msg.JobCompleted>(queue, TimeSpan.FromSeconds(10));
+
+            Assert.True(Directory.Exists(Path.Combine(dest, "alone")));
+            Assert.True(Directory.Exists(Path.Combine(dest, "full", "empty", "deeper")));
+            Assert.Equal("a", File.ReadAllText(Path.Combine(dest, "full", "a.txt")));
+            Assert.Equal(kind == JobKind.Copy, Directory.Exists(alone));
+            Assert.Equal(kind == JobKind.Copy, Directory.Exists(full));
+            Assert.All(report.Records, r => Assert.True(r.Outcome == OperationOutcome.Ok && !r.Merged));
+        }
+        finally
+        {
+            TempDirectory.Delete(dir);
+        }
+    }
+
     [Fact]
     public void RunFileJob_copies_a_single_file()
     {
