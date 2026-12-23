@@ -68,11 +68,11 @@ ShellEffectExecutor (delete,  │      AppState.Reports (newest first, 10) ─�
 | 7d.2 | Runtime: job engine / rename / mkdir report; operations.log | `[x]` | `85782bb` |
 | 7d.3 | Shell: delete, purge and drop report; App wiring | `[x]` | `85782bb` |
 | 7d.4 | Controls + App: report window, Shift+L, hints | `[x]` | `85782bb` |
-| 7d.5 | Manual verification (in the user's test folder); roadmap/summary/spec | `[~]` first round fixed `824e4d8`; re-check pending | |
+| 7d.5 | Manual verification (in the user's test folder); roadmap/summary/spec | `[x]` hands-on OK 2026-12-24 (0.7.1) | `a79539b` |
 | 7d.6 | Round 2 bugs: Ctrl+W lower pane gets the whole chain (drives, parents, cursor); `m` says 移動先 | `[x]` | `10769ec` |
-| 7d.7 | Report window: the main window's cursor colors - pale blue `#B3D3F2` in the column with the keys, grey `#E0E0E0` in the other; no frame | `[x]` code; hands-on check pending | `10769ec` |
-| 7d.8 | Same-name dialog (modal, like the history list), one item at a time (rwf): src / dest date, size, folder; 上書き(O) / 新しければ上書き(N) / スキップ(S) / 改名(R) / キャンセル(C), Shift = this and the rest; rename in its own dialog (複写元名 / 新しい名) | `[x]` code; hands-on check pending | `10769ec` |
-| 7d.9 | Bottom task panel replaces the job strip (rwf): running jobs with progress (copy, move, delete), finished ones close by themselves and stay as coloured log lines; Alt+T shows / hides it | `[~]` copy / move done, hands-on check pending; delete's progress line open (see 2026-12-07) | `10769ec` |
+| 7d.7 | Report window: the main window's cursor colors - pale blue `#B3D3F2` in the column with the keys, grey `#E0E0E0` in the other; no frame | `[x]` | `10769ec` |
+| 7d.8 | Same-name dialog (modal, like the history list), one item at a time (rwf): src / dest date, size, folder; 上書き(O) / 新しければ上書き(N) / スキップ(S) / 改名(R) / キャンセル(C), Shift = this and the rest; rename in its own dialog (複写元名 / 新しい名) | `[x]` | `10769ec` |
+| 7d.9 | Bottom task panel replaces the job strip (rwf): running jobs with progress (copy, move, delete), finished ones close by themselves and stay as coloured log lines; Alt+T shows / hides it | `[~]` copy / move done; delete's progress line open (see 2026-12-07) | `10769ec` |
 
 ---
 
@@ -111,7 +111,7 @@ and `scripts/check.ps1` green; new Msgs go into `GenMsg`; no LINQ.
 
 # Task 7d.5 — Manual verification and documents
 
-- [ ] Hands-on in the user's test folder: copy, move (same / other volume), a skip, overwrite, delete,
+- [x] Hands-on in the user's test folder: copy, move (same / other volume), a skip, overwrite, delete,
       Shift+Delete, rename, new folder, a drop - each shows a report with the right ✓ / × / -;
       Enter jumps; operations.log has the lines.
 - [x] Roadmap, phase-7 summary, spec updated.
@@ -220,3 +220,5 @@ and `scripts/check.ps1` green; new Msgs go into `GenMsg`; no LINQ.
   Ctrl+C copies, Enter puts the cursor on what was typed. On, not into: a folder typed in the other
   pane is then its path, its framed row and where `c` / `m` go. A hidden folder, or a root with no
   row, is entered instead. Ctrl+L still goes into the folder.
+- 2026-12-24: the user built `a79539b`, checked it hands-on and closed the round as 0.7.1. Left open:
+  delete has no progress line in the task panel (7d.9). Next: 7e.

@@ -67,13 +67,15 @@ public class RecycleBinFolderTests
         // fewer items than the shell says are in there.
         //
         // Compared against SHQueryRecycleBin rather than against the previous pass. The bin belongs
-        // to the machine and anything may put something in it mid-run; both numbers move together
-        // when that happens, whereas two listings compared to each other would simply disagree.
+        // to the machine and anything may put something in it mid-run - between the count and the
+        // listing too, so it is counted on both sides and the listing must fall between.
         for (var pass = 0; pass < 3; pass++)
         {
-            var expected = RecycleBinFolder.Query().ItemCount;
+            var before = RecycleBinFolder.Query().ItemCount;
+            var listed = RecycleBinFolder.Enumerate().Count;
+            var after = RecycleBinFolder.Query().ItemCount;
 
-            Assert.Equal(expected, RecycleBinFolder.Enumerate().Count);
+            Assert.InRange(listed, Math.Min(before, after), Math.Max(before, after));
         }
     }
 

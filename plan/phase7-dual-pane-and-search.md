@@ -1,6 +1,6 @@
 # Phase 7 — 二画面分割 + 検索・ジャンプ系(要約)
 
-**状態**: `[~]` 7a 完了(ブランチ `phase7a-screen-split`、手動確認済み 2026-11-19)。7b 完了(ブランチ `phase7b-search-leap`、手動確認済み 2026-11-20、v0.7.0)。7c 完了(ブランチ `main`、手動確認済み 2026-12-05)。7d コード完了(rwf の Operation Report 方式、取り消しは 7e に分離。実機確認待ち 2026-12-05)
+**状態**: `[~]` 7a 完了(ブランチ `phase7a-screen-split`、手動確認済み 2026-11-19)。7b 完了(ブランチ `phase7b-search-leap`、手動確認済み 2026-11-20、v0.7.0)。7c 完了(ブランチ `main`、手動確認済み 2026-12-05)。7d 完了(rwf の Operation Report 方式、取り消しは 7e に分離。手動確認済み 2026-12-24、v0.7.1)
 **前提**: Phase 6 完了
 **位置づけ**: [roadmap.md](roadmap.md) の Phase 7
 **設計**: [2026-09-19-phase7-dual-pane-and-search-design.md](../docs/superpowers/specs/2026-09-19-phase7-dual-pane-and-search-design.md)
