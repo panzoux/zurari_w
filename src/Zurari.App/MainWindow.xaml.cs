@@ -1065,8 +1065,9 @@ internal sealed partial class MainWindow : Window, IDisposable
 
     private bool IsSwallowedRepeat(KeyEventArgs e) =>
         e.IsRepeat
-        && KeyMap.ResolveNormal(EffectiveKey(e), Keyboard.Modifiers, loop.State) is { } msg
-        && KeyMap.SwallowsRepeat(msg);
+        && ((KeyMap.ResolveNormal(EffectiveKey(e), Keyboard.Modifiers, loop.State) is { } msg
+                && KeyMap.SwallowsRepeat(msg))
+            || (PickerKeyMessage(e) is { } inPicker && KeyMap.SwallowsPickerRepeat(EffectiveKey(e), inPicker)));
 
     private static bool IsModifierOnly(Key key) => key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift
         or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin or Key.System;
@@ -1148,8 +1149,11 @@ internal sealed partial class MainWindow : Window, IDisposable
             Dispatch(new Msg.Refresh());
             e.Handled = true;
         }
-        else if (e.Key == Key.Delete && Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Shift)
+        else if (e.Key == Key.Delete && Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Shift
+            && loop.State.Picker is null)
         {
+            // Not while a picker is up: in the tab list Delete closes a tab, and one pressed before
+            // the list's box has the keyboard must not delete files behind it.
             // Shift+Delete bypasses the recycle bin entirely (Windows Explorer convention);
             // plain Delete is the normal recycle-bin path.
             TryDelete(permanent: Keyboard.Modifiers == ModifierKeys.Shift);

@@ -22,4 +22,50 @@ public sealed record Workspace(TabId Id, ImmutableArray<Pane> Panes, int Focused
 {
     /// <summary>Empty, or one per pane: where that pane is owed a jump to, <c>null</c> for nowhere.</summary>
     public ImmutableArray<PendingJump?> PendingJumps { get; init; } = [];
+
+    /// <summary>What a tab showing the drive list is called.</summary>
+    public const string ComputerName = "PC";
+
+    /// <summary>What a tab showing the recycle bin is called.</summary>
+    public const string RecycleBinName = "ゴミ箱";
+
+    /// <summary>
+    /// The folder pane <paramref name="index"/> stands for, by name and by full path: its focused
+    /// column's - or, while it is owed a jump, where that leads, not the drive list shown meanwhile.
+    /// Both empty when there is none.
+    /// </summary>
+    public (string Name, string Path) FolderOf(int index)
+    {
+        if (!PendingJumps.IsEmpty && PendingJumps[index] is { } jump)
+        {
+            return (LastPathSegment(jump.Folder), jump.Folder);
+        }
+
+        return Panes[index].FocusedColumnOrNull?.Location switch
+        {
+            null => (string.Empty, string.Empty),
+            Location.Drives => (ComputerName, ComputerName),
+            Location.RecycleBin => (RecycleBinName, RecycleBinName),
+            var other => other.FilesystemPath is { } path
+                ? (LastPathSegment(path), path)
+                : (string.Empty, string.Empty),
+        };
+    }
+
+    /// <summary>
+    /// What the tab is called: <c>Main</c> is the focused pane's folder name, <c>Other</c> the other
+    /// pane's while split and empty otherwise.
+    /// </summary>
+    public (string Main, string Other) Names => Panes.Length == 2
+        ? (FolderOf(FocusedPane).Name, FolderOf(1 - FocusedPane).Name)
+        : (FolderOf(0).Name, string.Empty);
+
+    /// <summary>The last segment of <paramref name="path"/>; a bare drive root <c>C:\</c> gives <c>C:</c>.</summary>
+    public static string LastPathSegment(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var trimmed = path.TrimEnd('\\', '/');
+        var separatorIndex = trimmed.LastIndexOfAny(['\\', '/']);
+        return separatorIndex < 0 ? trimmed : trimmed[(separatorIndex + 1)..];
+    }
 }

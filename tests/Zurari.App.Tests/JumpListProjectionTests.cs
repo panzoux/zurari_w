@@ -89,15 +89,15 @@ public class JumpListProjectionTests
     [InlineData(Key.PageDown, ModifierKeys.None, 10)]
     public void The_picker_owns_the_movement_keys(Key key, ModifierKeys modifiers, int delta)
     {
-        Assert.Equal(new Msg.PickerStep(delta), KeyMap.ResolvePickerKey(key, modifiers));
+        Assert.Equal(new Msg.PickerStep(delta), KeyMap.ResolvePickerKey(key, modifiers, PickerKind.Bookmarks));
     }
 
     [Fact]
     public void The_picker_and_address_bar_confirm_on_enter_and_cancel_on_esc_and_leave_letters_to_the_box()
     {
-        Assert.Equal(new Msg.PickerConfirm(), KeyMap.ResolvePickerKey(Key.Enter, ModifierKeys.None));
-        Assert.Equal(new Msg.PickerCancel(), KeyMap.ResolvePickerKey(Key.Escape, ModifierKeys.None));
-        Assert.Null(KeyMap.ResolvePickerKey(Key.A, ModifierKeys.None));
+        Assert.Equal(new Msg.PickerConfirm(), KeyMap.ResolvePickerKey(Key.Enter, ModifierKeys.None, PickerKind.Bookmarks));
+        Assert.Equal(new Msg.PickerCancel(), KeyMap.ResolvePickerKey(Key.Escape, ModifierKeys.None, PickerKind.Bookmarks));
+        Assert.Null(KeyMap.ResolvePickerKey(Key.A, ModifierKeys.None, PickerKind.Bookmarks));
         Assert.Equal(new Msg.EndAddress(Submit: true), KeyMap.ResolveAddressKey(Key.Enter, ModifierKeys.None));
         Assert.Equal(new Msg.EndAddress(Submit: false), KeyMap.ResolveAddressKey(Key.Escape, ModifierKeys.None));
         Assert.Null(KeyMap.ResolveAddressKey(Key.Back, ModifierKeys.None));

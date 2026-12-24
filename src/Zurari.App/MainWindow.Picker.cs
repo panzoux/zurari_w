@@ -9,8 +9,8 @@ using Zurari.Core;
 namespace Zurari.App;
 
 /// <summary>
-/// The list picker of <see cref="MainWindow"/> (7c): pins, history, and the destination of <c>c</c> /
-/// <c>m</c> with one pane. Drawn from <see cref="StateProjection.ProjectPicker"/>; the picker reports
+/// The list picker of <see cref="MainWindow"/> (7c): pins, history, the destination of <c>c</c> /
+/// <c>m</c> with one pane, and the tab list (7f). Drawn from <see cref="StateProjection.ProjectPicker"/>; the picker reports
 /// typing, clicks and keys, and <see cref="KeyMap.ResolvePickerKey"/> names the keys it owns.
 /// </summary>
 internal sealed partial class MainWindow
@@ -75,7 +75,7 @@ internal sealed partial class MainWindow
 
     private void OnPickerPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        var msg = KeyMap.ResolvePickerKey(EffectiveKey(e), Keyboard.Modifiers);
+        var msg = PickerKeyMessage(e);
         if (ColumnBrowser.InputTraceEnabled)
         {
             Trace.WriteLine(InputTrace.Resolution("pickerKey", msg?.ToString() ?? "(typed)"));
@@ -83,9 +83,25 @@ internal sealed partial class MainWindow
 
         if (msg is not null)
         {
-            Dispatch(msg);
             e.Handled = true;
+            if (!(e.IsRepeat && KeyMap.SwallowsPickerRepeat(EffectiveKey(e), msg)))
+            {
+                Dispatch(msg);
+            }
         }
+    }
+
+    private Msg? PickerKeyMessage(KeyEventArgs e)
+    {
+        if (loop.State.Picker is not { } picker)
+        {
+            return null;
+        }
+
+        var msg = KeyMap.ResolvePickerKey(EffectiveKey(e), Keyboard.Modifiers, picker.Kind);
+
+        // A Delete the IME is using (removing a character being composed) must not close a tab.
+        return msg is Msg.PickerCloseTab && e.Key == Key.ImeProcessed ? null : msg;
     }
 
     /// <summary>A click on the dimmed panes around the picker closes it, as Esc would.</summary>

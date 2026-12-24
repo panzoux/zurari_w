@@ -16,6 +16,23 @@ internal sealed partial class MainWindow
         TabBar.TabClicked += (_, e) => DispatchFromTabBar(new Msg.ActivateTab(new TabId(e.Id)));
         TabBar.CloseRequested += (_, e) => DispatchFromTabBar(new Msg.CloseTab(new TabId(e.Id)));
         TabBar.NewTabRequested += (_, _) => DispatchFromTabBar(new Msg.NewTab());
+        TabBar.TabListRequested += (_, _) => ToggleTabList();
+    }
+
+    /// <summary>
+    /// ▾: opens the tab list, or closes it when it is the list that is open. Closing is asked for
+    /// directly: <see cref="DispatchFromTabBar"/> moves the keyboard first, which would cancel the
+    /// list and the message would then open it again.
+    /// </summary>
+    private void ToggleTabList()
+    {
+        if (loop.State.Picker?.Kind == PickerKind.Tabs)
+        {
+            Dispatch(new Msg.PickerCancel());
+            return;
+        }
+
+        DispatchFromTabBar(new Msg.OpenPicker(PickerKind.Tabs));
     }
 
     private void RenderTabs(AppState state)

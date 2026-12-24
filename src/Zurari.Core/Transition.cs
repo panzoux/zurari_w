@@ -233,6 +233,7 @@ public static partial class Transition
             Msg.PickerStep m => (PickerStep(state, m.Delta), NoEffects),
             Msg.PickerSelect m => (PickerSelect(state, m.Index), NoEffects),
             Msg.PickerConfirm => PickerConfirm(state),
+            Msg.PickerCloseTab => PickerCloseTab(state),
             Msg.PickerCancel => (state.Picker is null ? state : state with { Picker = null }, NoEffects),
             Msg.BeginAddress => (BeginAddress(state), NoEffects),
             Msg.BeginPathEdit m => (BeginPathEdit(state, m.Pane), NoEffects),

@@ -26,14 +26,16 @@ public sealed class TabStripEventArgs(int id) : EventArgs
 }
 
 /// <summary>
-/// A row of tabs with a close button on each and a new-tab button after the last.
+/// A row of tabs with a close button on each, a new-tab button after the last and a tab-list button
+/// at the right end.
 /// </summary>
 /// <remarks>
 /// <para>
 /// A dumb view like <see cref="ListPicker"/>: the host draws it with <see cref="Show"/> and hears
 /// what the mouse asked for: a left press on a tab (<see cref="TabClicked"/>), a click on its × or a
 /// middle click on it (<see cref="CloseRequested"/>), a click on + or a double click on the empty
-/// part (<see cref="NewTabRequested"/>). Nothing changes until the host shows the result.
+/// part (<see cref="NewTabRequested"/>), a click on ▾ (<see cref="TabListRequested"/>). Nothing
+/// changes until the host shows the result.
 /// </para>
 /// <para>
 /// Nothing in it takes keyboard focus. Tabs that do not fit are scrolled to with the wheel, and the
@@ -102,14 +104,33 @@ public sealed class TabStrip : Border
         };
         NewTabButton.Click += (_, _) => NewTabRequested?.Invoke(this, EventArgs.Empty);
 
+        TabListButton = new Button
+        {
+            Style = FlatButton,
+            Content = "▾",
+            FontSize = 14,
+            Width = 24,
+            Height = 22,
+            Margin = new Thickness(4, 3, 4, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = "タブ一覧 (Ctrl+Shift+A)",
+        };
+        TabListButton.Click += (_, _) => TabListRequested?.Invoke(this, EventArgs.Empty);
+
         var row = new TabsRow { Margin = new Thickness(4, 0, 0, 0) };
         row.Children.Add(scroller);
         row.Children.Add(NewTabButton);
 
         // Drawn first, so the active tab, which reaches the bottom, covers its part of the line.
         var content = new Grid();
-        content.Children.Add(new Border { Height = 1, VerticalAlignment = VerticalAlignment.Bottom, Background = LineBrush });
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var line = new Border { Height = 1, VerticalAlignment = VerticalAlignment.Bottom, Background = LineBrush };
+        Grid.SetColumnSpan(line, 2);
+        Grid.SetColumn(TabListButton, 1);
+        content.Children.Add(line);
         content.Children.Add(row);
+        content.Children.Add(TabListButton);
         Child = content;
 
         PreviewMouseDown += (_, _) =>
@@ -131,8 +152,14 @@ public sealed class TabStrip : Border
     /// <summary>+ was clicked, or the empty part of the strip double-clicked.</summary>
     public event EventHandler? NewTabRequested;
 
+    /// <summary>▾ was clicked.</summary>
+    public event EventHandler? TabListRequested;
+
     /// <summary>The + button.</summary>
     public Button NewTabButton { get; }
+
+    /// <summary>The ▾ button at the right end.</summary>
+    public Button TabListButton { get; }
 
     /// <summary>Tabs shown, for tests.</summary>
     public int TabCount => headers.Count;

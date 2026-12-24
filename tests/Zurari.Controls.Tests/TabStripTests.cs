@@ -176,6 +176,50 @@ public class TabStripTests
     }
 
     [StaFact]
+    public void The_list_button_stays_at_the_right_end_and_the_plus_button_after_the_last_tab()
+    {
+        var strip = new TabStrip();
+        using var host = new TestWindow(strip, width: 600, height: 200);
+        var heard = Listen(strip);
+        strip.Show([Tab(1, active: true), Tab(2)]);
+        TestWindow.DoEvents();
+
+        strip.TabListButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.Equal(["list"], heard);
+        Assert.Equal("タブ一覧 (Ctrl+Shift+A)", strip.TabListButton.ToolTip);
+
+        var last = strip.TabElement(1);
+        var tabsEnd = last.TranslatePoint(new Point(last.ActualWidth, 0), strip).X;
+        var plus = strip.NewTabButton.TranslatePoint(default, strip).X;
+        Assert.InRange(plus - tabsEnd, 0, 8);
+        AssertAtRightEnd(strip);
+
+        // The empty part between + and ▾ still opens a tab, and a press on ▾ is not the first half of that.
+        heard.Clear();
+        Press(strip, MouseButton.Left);
+        Press(strip, MouseButton.Left, clickCount: 2);
+        Assert.Equal(["new"], heard);
+        heard.Clear();
+        Press(strip.TabListButton, MouseButton.Left);
+        Press(strip, MouseButton.Left, clickCount: 2);
+        Assert.Empty(heard);
+
+        strip.Show(Tabs(20, active: 19));
+        TestWindow.DoEvents();
+        AssertAtRightEnd(strip);
+        AssertInView(strip, 19);
+        var add = strip.NewTabButton.TranslatePoint(new Point(strip.NewTabButton.ActualWidth, 0), strip).X;
+        Assert.True(add <= strip.TabListButton.TranslatePoint(default, strip).X);
+    }
+
+    private static void AssertAtRightEnd(TabStrip strip)
+    {
+        var right = strip.TabListButton.TranslatePoint(new Point(strip.TabListButton.ActualWidth, 0), strip).X;
+        Assert.InRange(strip.ActualWidth - right, 0, 8);
+        Assert.True(strip.TabListButton.ActualWidth > 0);
+    }
+
+    [StaFact]
     public void Nothing_in_the_strip_can_take_the_keyboard()
     {
         var strip = new TabStrip();
@@ -234,6 +278,7 @@ public class TabStripTests
         strip.TabClicked += (_, e) => heard.Add($"click {e.Id}");
         strip.CloseRequested += (_, e) => heard.Add($"close {e.Id}");
         strip.NewTabRequested += (_, _) => heard.Add("new");
+        strip.TabListRequested += (_, _) => heard.Add("list");
         return heard;
     }
 

@@ -158,18 +158,7 @@ internal static class StateProjection
         };
     }
 
-    private static string LastPathSegment(string path)
-    {
-        var trimmed = path.TrimEnd('\\', '/');
-        if (trimmed.Length == 0)
-        {
-            // A bare drive root like "C:\" trims to "C:".
-            return path.TrimEnd('\\', '/');
-        }
-
-        var separatorIndex = trimmed.LastIndexOfAny(['\\', '/']);
-        return separatorIndex < 0 ? trimmed : trimmed[(separatorIndex + 1)..];
-    }
+    private static string LastPathSegment(string path) => Workspace.LastPathSegment(path);
 
     /// <summary>Everything before the last segment of <paramref name="path"/>, without its trailing separator.</summary>
     private static string ParentPath(string path)
@@ -790,7 +779,7 @@ internal static class StateProjection
     }
 
     /// <summary>The open list picker (7c), drawn by <see cref="Zurari.Controls.ListPicker"/>.</summary>
-    /// <param name="Title">What is listed - ピン, 履歴, コピー先 (n 件).</param>
+    /// <param name="Title">What is listed - ピン, 履歴, タブ, コピー先 (n 件).</param>
     /// <param name="Text">The filter typed so far.</param>
     /// <param name="Rows">The rows that pass the filter, in order.</param>
     /// <param name="Selected">The highlighted row, or -1.</param>
@@ -821,6 +810,7 @@ internal static class StateProjection
         {
             PickerKind.Bookmarks => "ピン",
             PickerKind.History => "履歴",
+            PickerKind.Tabs => "タブ",
             _ => (picker.Transfer!.IsMove ? "移動先" : "コピー先") + $" ({picker.Transfer.Sources.Length} 件)",
         };
         var pending = picker.Query.Pending.IsEmpty ? string.Empty : "*";
@@ -1102,48 +1092,17 @@ internal static class StateProjection
 
     private static TabVm ProjectTab(Workspace tab, bool isActive)
     {
-        if (tab.Panes.Length != 2)
-        {
-            var (name, path) = TabFolder(tab, 0);
-            return new TabVm(tab.Id, name, string.Empty, path, isActive, IsSplit: false);
-        }
-
-        var top = TabFolder(tab, 0);
-        var bottom = TabFolder(tab, 1);
-        var (main, rest) = tab.FocusedPane == 0 ? (top.Name, bottom.Name) : (bottom.Name, top.Name);
-        return new TabVm(tab.Id, main, rest, $"▲ {top.Path}\n▼ {bottom.Path}", isActive, IsSplit: true);
-    }
-
-    /// <summary>
-    /// The folder pane <paramref name="index"/> of <paramref name="tab"/> stands for: its focused
-    /// column's - or, while it is owed a jump, where that leads, not the drive list shown meanwhile.
-    /// </summary>
-    private static (string Name, string Path) TabFolder(Workspace tab, int index)
-    {
-        if (!tab.PendingJumps.IsEmpty && tab.PendingJumps[index] is { } jump)
-        {
-            return (LastPathSegment(jump.Folder), jump.Folder);
-        }
-
-        return tab.Panes[index].FocusedColumnOrNull?.Location switch
-        {
-            null => (string.Empty, string.Empty),
-            Location.Drives => (ComputerLabel, ComputerLabel),
-            Location.RecycleBin => (RecycleBinLabel, RecycleBinLabel),
-            var other => other.FilesystemPath is { } path
-                ? (LastPathSegment(path), path)
-                : (string.Empty, string.Empty),
-        };
+        var (main, rest) = tab.Names;
+        return tab.Panes.Length == 2
+            ? new TabVm(tab.Id, main, rest, $"▲ {tab.FolderOf(0).Path}\n▼ {tab.FolderOf(1).Path}", isActive, IsSplit: true)
+            : new TabVm(tab.Id, main, rest, tab.FolderOf(0).Path, isActive, IsSplit: false);
     }
 
     private static string PathOf(Pane pane) => pane.FocusedColumnOrNull is { } column ? PathBarText(column) : string.Empty;
 
     private const string DrivesLabel = "ドライブ";
 
-    private const string RecycleBinLabel = "ゴミ箱";
-
-    /// <summary>What a tab showing the drive list is called.</summary>
-    private const string ComputerLabel = "PC";
+    private const string RecycleBinLabel = Workspace.RecycleBinName;
 
     /// <summary>
     /// The full path of what the cursor is on - the way a Finder path bar shows the selected item,
@@ -1204,6 +1163,11 @@ internal static class StateProjection
         if (state.Rename is not null)
         {
             return string.Empty;
+        }
+
+        if (state.Picker is { Kind: PickerKind.Tabs })
+        {
+            return "↑↓ 選択  Enter 切り替え  Delete タブを閉じる  Esc 閉じる  (文字で絞り込み)";
         }
 
         if (state.Picker is { } picker)

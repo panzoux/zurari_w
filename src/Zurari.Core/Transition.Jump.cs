@@ -1,10 +1,11 @@
 using System.Collections.Immutable;
+using System.Globalization;
 
 namespace Zurari.Core;
 
 /// <summary>
 /// Jump lists (7c): the history, the list picker (<c>b</c>, <c>h</c>, the destination of
-/// <c>c</c>/<c>m</c> with one pane), the address bar (Ctrl+L), and the column chain a jump builds.
+/// <c>c</c>/<c>m</c> with one pane, and the tab list of 7f), the address bar (Ctrl+L), and the column chain a jump builds.
 /// </summary>
 public static partial class Transition
 {
@@ -45,6 +46,13 @@ public static partial class Transition
         if (kind == PickerKind.Destination || !CanOpenOverlay(state))
         {
             return (state, NoEffects);
+        }
+
+        if (kind == PickerKind.Tabs)
+        {
+            // Never empty: there is always the tab on screen, and it is the one highlighted.
+            var tabs = PickerState.Open(state.Focused.Id, kind, TabItems(state)) with { Cursor = state.ActiveTabIndex };
+            return (LeaveSortMode(state) with { Picker = tabs }, NoEffects);
         }
 
         var items = kind == PickerKind.Bookmarks ? Bookmarks(state) : HistoryItems(state, exclude: null);
@@ -129,8 +137,78 @@ public static partial class Transition
     }
 
     /// <summary>
-    /// <c>c</c> / <c>m</c> with one pane: where to? Places first, then history (zrr's
-    /// <c>BuildBookmarkAndHistoryList</c>), without the folder the sources are in - it would always
+    /// Every tab in bar order, as its row in the tab list: <c>2  docs</c> with the full path, or
+    /// <c>3  down | up</c> with both, the top pane's first.
+    /// </summary>
+    private static ImmutableArray<PickerItem> TabItems(AppState state)
+    {
+        var bar = Bar(state);
+        var builder = ImmutableArray.CreateBuilder<PickerItem>(bar.Length);
+        for (var i = 0; i < bar.Length; i++)
+        {
+            var tab = bar[i];
+            var (main, rest) = tab.Names;
+            var split = tab.Panes.Length == 2;
+            var name = split ? $"{main} | {rest}" : main;
+            var path = split ? $"▲ {tab.FolderOf(0).Path}  ▼ {tab.FolderOf(1).Path}" : tab.FolderOf(0).Path;
+            builder.Add(new PickerItem(path, string.Create(CultureInfo.InvariantCulture, $"{i + 1}  {name}"), tab.Id));
+        }
+
+        return builder.MoveToImmutable();
+    }
+
+    /// <summary>
+    /// Delete in the tab list: closes the highlighted tab the way <see cref="CloseTab"/> does and
+    /// keeps the list open, rebuilt and filtered as before, the highlight on the row that took the
+    /// closed one's place. Closing the tab on screen replaces the panes, so the list is moved to the
+    /// new focused one.
+    /// </summary>
+    private static (AppState, IReadOnlyList<Effect>) PickerCloseTab(AppState state)
+    {
+        if (state.Picker is not { Kind: PickerKind.Tabs, Selected.Tab: { } id } picker)
+        {
+            return (state, NoEffects);
+        }
+
+        var (closed, effects) = CloseTab(state, id);
+        var rebuilt = PickerState.Open(closed.Focused.Id, PickerKind.Tabs, TabItems(closed))
+            .Filtered(picker.Query, resetCursor: true);
+
+        // Min also gives -1 when the filter leaves no row.
+        rebuilt = rebuilt with { Cursor = Math.Min(picker.Cursor, rebuilt.Visible.Length - 1) };
+        return (closed with { Picker = rebuilt }, effects);
+    }
+
+    /// <summary>
+    /// The folders the other tabs are on, in bar order, a split tab's focused pane first. Only real
+    /// folders: a pane owed a jump counts as where that leads.
+    /// </summary>
+    private static void AddTabFolders(
+        AppState state, HashSet<string> seen, ImmutableArray<PickerItem>.Builder items)
+    {
+        foreach (var tab in state.OtherTabs)
+        {
+            for (var n = 0; n < tab.Panes.Length; n++)
+            {
+                var p = n == 0 ? tab.FocusedPane : 1 - tab.FocusedPane;
+                var owed = !tab.PendingJumps.IsEmpty && tab.PendingJumps[p] is not null;
+                if (!owed && tab.Panes[p].FocusedColumnOrNull?.Location is not Location.RealDirectory)
+                {
+                    continue;
+                }
+
+                var (name, path) = tab.FolderOf(p);
+                if (seen.Add(path))
+                {
+                    items.Add(new PickerItem(path, "タブ: " + name));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// <c>c</c> / <c>m</c> with one pane: where to? The other tabs' folders first, then places, then
+    /// history (zrr's <c>BuildBookmarkAndHistoryList</c>), without the folder the sources are in - it would always
     /// be refused.
     /// </summary>
     private static (AppState, IReadOnlyList<Effect>) OpenDestinationPicker(
@@ -143,6 +221,7 @@ public static partial class Transition
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { sourceFolder };
         var items = ImmutableArray.CreateBuilder<PickerItem>();
+        AddTabFolders(state, seen, items);
         foreach (var item in Bookmarks(state))
         {
             if (seen.Add(item.Path))
@@ -218,6 +297,12 @@ public static partial class Transition
         }
 
         var closed = state with { Picker = null };
+        if (picker.Kind == PickerKind.Tabs)
+        {
+            // A tab that has gone, or the one already on screen: ActivateTab does nothing.
+            return item.Tab is { } tab ? ActivateTab(closed, tab) : (closed, NoEffects);
+        }
+
         if (picker.Transfer is { } transfer)
         {
             return TransferTo(closed, transfer.From, transfer.Sources, item.Path, transfer.IsMove);

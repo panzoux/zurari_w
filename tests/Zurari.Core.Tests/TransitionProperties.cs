@@ -123,7 +123,9 @@ public class TransitionProperties
         Gen.OneOfConst(1, -1, 0, 3, int.MinValue).Select(d => (Msg)new Msg.CycleTab(d)),
         Gen.Int[-2, 4].Select(i => (Msg)new Msg.ActivateTabAt(i)),
         Gen.Select(GenTabId, Gen.Int[-1, 4]).Select(t => (Msg)new Msg.MoveTab(t.Item1, t.Item2)),
-        Gen.Const<Msg>(new Msg.ToggleTabBar()));
+        Gen.Const<Msg>(new Msg.ToggleTabBar()),
+        Gen.Const<Msg>(new Msg.OpenPicker(PickerKind.Tabs)),
+        Gen.Const<Msg>(new Msg.PickerCloseTab()));
 
     private static Gen<Msg> GenOtherMsg => Gen.OneOf(
         Gen.Const<Msg>(new Msg.Noop()),
@@ -241,12 +243,13 @@ public class TransitionProperties
         GenIsMove.Select(r => (Msg)new Msg.EndLeap(r)),
         Gen.Select(Gen.OneOfConst("a", "b", "ab", "x"), Gen.OneOfConst<System.Text.RegularExpressions.Regex?>(null, MigemoA, MigemoB))
             .Select(t => (Msg)new Msg.MigemoExpanded(t.Item1, t.Item2)),
-        Gen.OneOfConst(PickerKind.Bookmarks, PickerKind.History, PickerKind.Destination).Select(k => (Msg)new Msg.OpenPicker(k)),
+        Gen.OneOfConst(PickerKind.Bookmarks, PickerKind.History, PickerKind.Destination, PickerKind.Tabs).Select(k => (Msg)new Msg.OpenPicker(k)),
         GenQueryText.Select(t => (Msg)new Msg.PickerTextChanged(t)),
         Gen.OneOfConst(1, -1, 0, 5).Select(d => (Msg)new Msg.PickerStep(d)),
         Gen.Int[-1, 3].Select(i => (Msg)new Msg.PickerSelect(i)),
         Gen.Const<Msg>(new Msg.PickerConfirm()),
         Gen.Const<Msg>(new Msg.PickerCancel()),
+        Gen.Const<Msg>(new Msg.PickerCloseTab()),
         Gen.Const<Msg>(new Msg.BeginAddress()),
         GenPaneId.Select(p => (Msg)new Msg.BeginPathEdit(p)),
         Gen.OneOfConst("", @"C:\a", "rel", "  ").Select(t => (Msg)new Msg.AddressTextChanged(t)),

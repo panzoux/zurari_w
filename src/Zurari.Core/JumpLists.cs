@@ -16,12 +16,16 @@ public enum PickerKind
     /// <see cref="PickerState.Transfer"/> there.
     /// </summary>
     Destination,
+
+    /// <summary>Ctrl+Shift+A: every tab in bar order. Confirming switches to it, Delete closes it.</summary>
+    Tabs,
 }
 
 /// <summary>One row of a picker.</summary>
-/// <param name="Path">The folder it stands for.</param>
+/// <param name="Path">The folder it stands for; for a split tab, both folders, only shown and matched.</param>
 /// <param name="Label">What the row reads as - a place's name, or the path itself for history.</param>
-public sealed record PickerItem(string Path, string Label)
+/// <param name="Tab">For <see cref="PickerKind.Tabs"/>: the tab the row stands for.</param>
+public sealed record PickerItem(string Path, string Label, TabId? Tab = null)
 {
     /// <summary>What the filter is matched against: the label and the path, so either can be typed.</summary>
     public string MatchText => string.Equals(Label, Path, StringComparison.Ordinal) ? Path : Label + " " + Path;

@@ -580,7 +580,8 @@ public abstract record Msg
     /// Opens a picker over the drive pane's places (<c>b</c>) or the history (<c>h</c>), aimed at the
     /// focused pane. An empty list is a notice instead. Ignored while renaming, while a search or Leap
     /// is open, or while a picker or the address bar already is. <see cref="PickerKind.Destination"/>
-    /// is only opened by <see cref="CopyToOtherPane"/> and is ignored here.
+    /// is only opened by <see cref="CopyToOtherPane"/> and is ignored here. <see cref="PickerKind.Tabs"/>
+    /// lists every tab, the one on screen highlighted.
     /// </summary>
     public sealed record OpenPicker(PickerKind Kind) : Msg;
 
@@ -595,9 +596,16 @@ public abstract record Msg
 
     /// <summary>
     /// Enter: closes the picker and goes to the highlighted folder (<see cref="Effect.ResolveJump"/>),
-    /// or copies / moves there for a destination picker. Ignored with nothing highlighted.
+    /// or copies / moves there for a destination picker, or switches to the tab in the tab list.
+    /// Ignored with nothing highlighted.
     /// </summary>
     public sealed record PickerConfirm : Msg;
+
+    /// <summary>
+    /// Delete in the tab list: closes the highlighted tab (as <see cref="CloseTab"/>) and keeps the
+    /// list open. Ignored for any other picker or with nothing highlighted.
+    /// </summary>
+    public sealed record PickerCloseTab : Msg;
 
     /// <summary>Esc: closes the picker, doing nothing.</summary>
     public sealed record PickerCancel : Msg;
