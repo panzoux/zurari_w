@@ -26,6 +26,10 @@ namespace Zurari.Runtime;
 /// </param>
 /// <param name="PreviewHidden">Whether the preview was hidden (Ctrl+Shift+V).</param>
 /// <param name="TabBarHidden">Whether the tab bar was hidden (Ctrl+Shift+B).</param>
+/// <param name="RestoreSession">
+/// Whether the open tabs are saved and brought back at the next launch (<see cref="SessionStore"/>);
+/// absent means yes. There is no UI for it: it is set by editing settings.json.
+/// </param>
 public sealed record UserSettings(
     double? PreviewWidth = null,
     IReadOnlyList<string>? PinnedPaths = null,
@@ -38,7 +42,8 @@ public sealed record UserSettings(
     double? SplitRatio = null,
     IReadOnlyList<PaneViewSettings>? PaneViews = null,
     bool? PreviewHidden = null,
-    bool? TabBarHidden = null)
+    bool? TabBarHidden = null,
+    bool? RestoreSession = null)
 {
     /// <summary>
     /// The stored per-position views. A file from before the split has none; its single set of
@@ -142,12 +147,15 @@ public sealed class UserSettingsStore
         this.legacyDirectory = legacyDirectory ?? (directory is null ? AppDataDirectory("zurari") : null);
     }
 
+    /// <summary>Where this store reads and writes; <c>null</c> when there is nowhere to.</summary>
+    internal string? StoreDirectory => directory;
+
     private string? SettingsPath => directory is null ? null : Path.Combine(directory, SettingsFileName);
 
     private string? LegacySettingsPath =>
         legacyDirectory is null ? null : Path.Combine(legacyDirectory, SettingsFileName);
 
-    private static string? AppDataDirectory(string name)
+    internal static string? AppDataDirectory(string name)
     {
         try
         {

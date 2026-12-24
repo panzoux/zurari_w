@@ -186,6 +186,12 @@ public abstract record Effect
     public sealed record SetTabBarHidden(bool Hidden) : Effect;
 
     /// <summary>
+    /// Writes <paramref name="Session"/> as the one to bring back at the next launch (7f.6). Sent by
+    /// the App on a timer and on closing, not by Core. Written in submission order, like the settings.
+    /// </summary>
+    public sealed record SaveSession(SessionSnapshot Session) : Effect;
+
+    /// <summary>
     /// Remembers which sections of the drive pane are collapsed, so they come back that way.
     /// </summary>
     /// <remarks>

@@ -309,6 +309,7 @@ public static partial class Transition
             Msg.EndLeap m => EndLeap(state, state.Focused.Id, m.Restore, NoEffects),
             Msg.MigemoExpanded m => MigemoExpanded(state, m.Word, m.Pattern),
             Msg.NewTab => NewTab(state),
+            Msg.RestoreSession m => RestoreSession(state, m.Session),
             Msg.CloseTab m => CloseTab(state, m.Id),
             Msg.ActivateTab m => ActivateTab(state, m.Id),
             Msg.CycleTab m => CycleTab(state, m.Delta),

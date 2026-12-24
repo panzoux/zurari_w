@@ -38,6 +38,17 @@ internal sealed partial class MainWindow : Window, IDisposable
     private readonly UserSettingsStore settingsStore = new();
 
     /// <summary>
+    /// How long after the first change the open tabs are written. Further changes do not restart the
+    /// wait, so steady cursor movement cannot put the save off for ever.
+    /// </summary>
+    private static readonly TimeSpan SessionSaveDelay = TimeSpan.FromSeconds(2);
+
+    /// <summary>Whether, and when, the open tabs need saving.</summary>
+    private readonly SessionSaving sessionSaving = new();
+
+    private DispatcherTimer? sessionTimer;
+
+    /// <summary>
     /// Lets a render reuse the row arrays it built last time - see <see cref="ProjectionCache"/>.
     /// One per pane: the cache is keyed by column index, so two panes sharing one would evict each
     /// other's rows on every render.
@@ -192,7 +203,12 @@ internal sealed partial class MainWindow : Window, IDisposable
             }
         }
 
-        Closed += (_, _) => Dispose();
+        Closed += (_, _) =>
+        {
+            // Before Dispose, which waits for the settings writer: this write reaches the disk.
+            SaveSession();
+            Dispose();
+        };
         Loaded += (_, _) =>
         {
             // Whatever pane has the focus at startup is the row that gets the keyboard, and Render
@@ -230,8 +246,9 @@ internal sealed partial class MainWindow : Window, IDisposable
     }
 
     /// <summary>
-    /// Brings back what the last session left: each position's view options, whether the split was
-    /// open, and the splitter. Runs once, synchronously in the constructor, before the first read.
+    /// Brings back what the last session left: the open tabs - or, with none saved, each position's
+    /// view options and whether the split was open - and the splitter. Runs once, synchronously in the
+    /// constructor, before the first read.
     /// </summary>
     /// <remarks>
     /// The App names the pane for each stored view itself (the top pane's id is known here), rather
@@ -246,9 +263,44 @@ internal sealed partial class MainWindow : Window, IDisposable
         var settings = settingsStore.Load();
         splitRatio = SplitLayout.ClampRatio(settings.SplitRatio ?? SplitLayout.DefaultRatio);
 
-        foreach (var msg in SplitLayout.StartupMsgs(settings, loop.State.Focused.Id))
+        var keepsSession = settings.RestoreSession != false;
+        var session = keepsSession ? new SessionStore().Load() : null;
+        foreach (var msg in SplitLayout.StartupMsgs(settings, loop.State.Focused.Id, session))
         {
             Dispatch(msg);
+        }
+
+        // Only now: a save before the restore would replace the stored tabs with the initial one.
+        if (keepsSession)
+        {
+            sessionSaving.Arm(loop.State);
+        }
+    }
+
+    /// <summary>Starts the save timer, unless it is already running.</summary>
+    private void ScheduleSessionSave()
+    {
+        if (sessionTimer is null)
+        {
+            sessionTimer = new DispatcherTimer { Interval = SessionSaveDelay };
+            sessionTimer.Tick += (_, _) =>
+            {
+                sessionTimer.Stop();
+                SaveSession();
+            };
+        }
+
+        if (!sessionTimer.IsEnabled)
+        {
+            sessionTimer.Start();
+        }
+    }
+
+    private void SaveSession()
+    {
+        if (sessionSaving.Save(loop.State) is { } save)
+        {
+            RunEffect(save);
         }
     }
 
@@ -551,6 +603,7 @@ internal sealed partial class MainWindow : Window, IDisposable
         }
 
         placesRefreshTimer?.Stop();
+        sessionTimer?.Stop();
         shellWatcher?.Dispose();
         runtime.Dispose();
         if (migemo.IsValueCreated)
@@ -1365,6 +1418,11 @@ internal sealed partial class MainWindow : Window, IDisposable
             (row, layout) => rows[row].ColumnBrowser.ShowLayout(layout));
 
         ApplyLayout(state);
+        if (sessionSaving.Changed(state))
+        {
+            ScheduleSessionSave();
+        }
+
         RenderTabs(state);
         foreach (var view in rows)
         {

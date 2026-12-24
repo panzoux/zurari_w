@@ -59,7 +59,7 @@ ShellEffectExecutor (delete,  │      AppState.Reports (newest first, 10) ─�
 
 ## Status
 
-1503 tests, `scripts/check.ps1` green.
+1547 tests, `scripts/check.ps1` green.
 
 | | Item | Status | Commit |
 |---|---|---|---|

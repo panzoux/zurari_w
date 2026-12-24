@@ -55,6 +55,7 @@ internal static class EffectRouting
             Effect.SetPaneViews => EffectTarget.Runtime,
             Effect.SetPreviewHidden => EffectTarget.Runtime,
             Effect.SetTabBarHidden => EffectTarget.Runtime,
+            Effect.SaveSession => EffectTarget.Runtime,
             Effect.MountImage => EffectTarget.Shell,
             Effect.OpenWithDefaultApp => EffectTarget.Shell,
             Effect.CreateFolder => EffectTarget.Runtime,

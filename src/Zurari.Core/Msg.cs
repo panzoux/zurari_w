@@ -715,6 +715,13 @@ public abstract record Msg
     public sealed record NewTab : Msg;
 
     /// <summary>
+    /// Replaces the open tabs with <paramref name="Session"/>'s, at startup (7f.6). Only the tab that
+    /// was on screen reads and jumps; the others do when first activated. A session with no tabs is
+    /// ignored.
+    /// </summary>
+    public sealed record RestoreSession(SessionSnapshot Session) : Msg;
+
+    /// <summary>
     /// Closes tab <paramref name="Id"/>, or the current one when <c>null</c>; closing the current one
     /// shows its right neighbour, else the left one. The last tab is not closed (a notice). Unknown
     /// id: ignored.

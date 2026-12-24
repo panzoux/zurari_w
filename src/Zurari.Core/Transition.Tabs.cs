@@ -295,14 +295,17 @@ public static partial class Transition
             }
 
             jumps.Add(jump);
-            var drives = new Column(Location.Drives.Instance, Entries: []) { CollapsedGroups = driveGroups };
-            panes.Add(new Pane(pane.Id, [drives], 0) { View = pane.View });
+            panes.Add(DriveListPane(pane.Id, pane.View, driveGroups));
         }
 
         var closed = state.ClosedTabs.Insert(
             0, new Workspace(tab.Id, panes.MoveToImmutable(), tab.FocusedPane) { PendingJumps = jumps.MoveToImmutable() });
         return closed.Length > AppState.MaxClosedTabs ? closed.RemoveAt(closed.Length - 1) : closed;
     }
+
+    /// <summary>A pane showing only the drive list, unread: what stands in for a folder not yet gone to.</summary>
+    private static Pane DriveListPane(PaneId id, ViewOptions view, ImmutableHashSet<string> driveGroups) =>
+        new(id, [new Column(Location.Drives.Instance, Entries: []) { CollapsedGroups = driveGroups }], 0) { View = view };
 
     /// <summary>The collapsed sections every drive list shows, or none when there is no drive list.</summary>
     private static ImmutableHashSet<string> RememberedDriveGroups(AppState state)

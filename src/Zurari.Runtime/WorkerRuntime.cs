@@ -165,6 +165,9 @@ public sealed class WorkerRuntime : IDisposable
     /// <summary>Where pinned places are kept. Injected so tests do not touch the real settings file.</summary>
     private readonly UserSettingsStore _settings;
 
+    /// <summary>Where <see cref="Effect.SaveSession"/> writes: beside <see cref="_settings"/>.</summary>
+    private readonly SessionStore _session;
+
     /// <summary>Where <see cref="Effect.AppendOperationLog"/> writes; <c>null</c> (tests) writes nowhere.</summary>
     private readonly OperationLogFile? _operationLog;
 
@@ -382,6 +385,7 @@ public sealed class WorkerRuntime : IDisposable
         _places = places;
         _trash = trash;
         _settings = settings ?? new UserSettingsStore();
+        _session = new SessionStore(_settings.StoreDirectory);
         _operationLog = operationLog;
         _displayName = displayName;
         _shellThumbnails = shellThumbnail is null
@@ -411,7 +415,7 @@ public sealed class WorkerRuntime : IDisposable
         // can reorder them: the writer channel is FIFO with a single reader.
         var target = effect switch
         {
-            Effect.SetPaneViews or Effect.SetPreviewHidden or Effect.SetTabBarHidden or Effect.SetCollapsedGroups or Effect.SetPinned or Effect.AppendOperationLog => _settingsChannel,
+            Effect.SetPaneViews or Effect.SetPreviewHidden or Effect.SetTabBarHidden or Effect.SetCollapsedGroups or Effect.SetPinned or Effect.SaveSession or Effect.AppendOperationLog => _settingsChannel,
             Effect.ExpandMigemo => _migemoChannel,
             _ => _channel,
         };
@@ -538,8 +542,7 @@ public sealed class WorkerRuntime : IDisposable
                 var mapped = new List<PaneViewSettings>(setViews.TopFirst.Length);
                 foreach (var view in setViews.TopFirst)
                 {
-                    mapped.Add(new PaneViewSettings(
-                        view.Sort.Mode.ToString(), view.Sort.Descending, view.Sort.DirectoriesFirst, view.ShowHidden));
+                    mapped.Add(WriteViewOptions(view));
                 }
 
                 _settings.Update(s => s.WithPaneViews(mapped) with { SplitOpen = mapped.Count > 1 });
@@ -552,6 +555,9 @@ public sealed class WorkerRuntime : IDisposable
                 break;
             case Effect.SetCollapsedGroups setCollapsedGroups:
                 _settings.Update(s => s with { CollapsedGroups = [.. setCollapsedGroups.Groups] });
+                break;
+            case Effect.SaveSession saveSession:
+                _session.Save(saveSession.Session);
                 break;
             case Effect.SetPinned setPinned:
                 ExecuteSetPinned(setPinned);
@@ -779,7 +785,9 @@ public sealed class WorkerRuntime : IDisposable
     public static ViewOptions ReadViewOptions(PaneViewSettings stored)
     {
         ArgumentNullException.ThrowIfNull(stored);
-        var mode = Enum.TryParse<SortMode>(stored.SortMode, ignoreCase: true, out var parsed)
+
+        // IsDefined: TryParse also accepts any number.
+        var mode = Enum.TryParse<SortMode>(stored.SortMode, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed)
             ? parsed
             : SortOrder.Default.Mode;
 
@@ -790,6 +798,10 @@ public sealed class WorkerRuntime : IDisposable
                 stored.DirectoriesFirst ?? SortOrder.Default.DirectoriesFirst),
             stored.ShowHidden ?? ViewOptions.Default.ShowHidden);
     }
+
+    /// <summary><paramref name="view"/> as it is stored; <see cref="ReadViewOptions"/> reads it back.</summary>
+    internal static PaneViewSettings WriteViewOptions(ViewOptions view) =>
+        new(view.Sort.Mode.ToString(), view.Sort.Descending, view.Sort.DirectoriesFirst, view.ShowHidden);
 
     /// <summary>
     /// Renames one entry in place.

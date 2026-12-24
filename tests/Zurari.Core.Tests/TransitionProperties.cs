@@ -16,7 +16,7 @@ public class TransitionProperties
     /// <summary>
     /// Ids a generated message may address. ToggleSplit and NewTab hand out NextPaneId, and a tab
     /// switch brings other panes on screen, so the live panes can be any small id - and the others
-    /// parked or closed ones, which must ignore what is sent to them. 40 is never reached and
+    /// parked or closed ones, which must ignore what is sent to them. 4000 is never reached and
     /// exercises the unknown-pane path. Pane 0 is weighted up so chains of messages to the one pane
     /// that always exists at the start stay common.
     /// </summary>
@@ -28,11 +28,11 @@ public class TransitionProperties
         (1, new PaneId(4)),
         (1, new PaneId(5)),
         (1, new PaneId(6)),
-        (1, new PaneId(40)));
+        (1, new PaneId(4000)));
 
-    /// <summary>Tab ids are handed out from 0 up; 40 is never reached.</summary>
+    /// <summary>Tab ids are handed out from 0 up; 4000 is never reached.</summary>
     private static Gen<TabId> GenTabId => Gen.OneOfConst(
-        new TabId(0), new TabId(1), new TabId(2), new TabId(3), new TabId(4), new TabId(40));
+        new TabId(0), new TabId(1), new TabId(2), new TabId(3), new TabId(4), new TabId(4000));
 
     private static Gen<ColumnRef> GenColumnRef =>
         Gen.Select(GenPaneId, GenColumnIndex).Select(t => new ColumnRef(t.Item1, t.Item2));
@@ -125,7 +125,35 @@ public class TransitionProperties
         Gen.Select(GenTabId, Gen.Int[-1, 4]).Select(t => (Msg)new Msg.MoveTab(t.Item1, t.Item2)),
         Gen.Const<Msg>(new Msg.ToggleTabBar()),
         Gen.Const<Msg>(new Msg.OpenPicker(PickerKind.Tabs)),
-        Gen.Const<Msg>(new Msg.PickerCloseTab()));
+        Gen.Const<Msg>(new Msg.PickerCloseTab()),
+        GenSession.Select(s => (Msg)new Msg.RestoreSession(s)));
+
+    /// <summary>Saved sessions, damaged ones too: no tabs, no panes, too many of either, indices out of range.</summary>
+    private static Gen<SessionSnapshot> GenSession
+    {
+        get
+        {
+            var pane = Gen.Select(
+                    Gen.OneOfConst<string?>(null, "", @"C:\", @"C:\Users", "nonsense"),
+                    Gen.OneOfConst<string?>(null, "a"),
+                    Gen.Bool)
+                .Select(t => new SessionPane(t.Item1, t.Item2, ViewOptions.Default with { ShowHidden = t.Item3 }));
+            var index = Gen.OneOfConst(int.MinValue, -1, 0, 1, 2, 30);
+            var tab = Gen.Select(pane.List[0, 3], index, Gen.Int[0, 9])
+                .Select(t => new SessionTab(t.Item3 == 0 ? default : [.. t.Item1], t.Item2));
+            return Gen.Select(tab.List[0, 4], index, Gen.Int[0, 19]).Select(t =>
+            {
+                // Now and then, more tabs than may be open.
+                var tabs = new List<SessionTab>(t.Item1);
+                while (t.Item3 == 0 && tabs.Count > 0 && tabs.Count <= AppState.MaxTabs)
+                {
+                    tabs.AddRange(t.Item1);
+                }
+
+                return new SessionSnapshot(t.Item3 == 1 ? default : [.. tabs], t.Item2);
+            });
+        }
+    }
 
     private static Gen<Msg> GenOtherMsg => Gen.OneOf(
         Gen.Const<Msg>(new Msg.Noop()),

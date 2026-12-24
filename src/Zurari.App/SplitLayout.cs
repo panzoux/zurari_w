@@ -26,16 +26,20 @@ internal static class SplitLayout
     /// <see cref="Msg.ToggleSplit"/> carrying the bottom pane's stored view (or <c>null</c> when only
     /// one was stored, so the new pane copies the top one's). Opening the split after the refresh
     /// reads only the new pane's own column, so nothing is read twice.
+    /// <para>
+    /// With a usable <paramref name="session"/> (and <see cref="UserSettings.RestoreSession"/> not
+    /// off), <see cref="Msg.RestoreSession"/> takes the place of all but the toggles: the session
+    /// holds the panes, their views and which tab to read.
+    /// </para>
     /// </summary>
-    public static IReadOnlyList<Msg> StartupMsgs(UserSettings settings, PaneId top)
+    public static IReadOnlyList<Msg> StartupMsgs(UserSettings settings, PaneId top, SessionSnapshot? session = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         var views = settings.EffectivePaneViews();
-        var msgs = new List<Msg>
-        {
-            new Msg.ViewRestored(top, WorkerRuntime.ReadViewOptions(views[0])),
-            new Msg.Refresh(),
-        };
+        var restores = settings.RestoreSession != false && session is { IsUsable: true };
+        List<Msg> msgs = restores
+            ? [new Msg.RestoreSession(session!)]
+            : [new Msg.ViewRestored(top, WorkerRuntime.ReadViewOptions(views[0])), new Msg.Refresh()];
 
         if (settings.TabBarHidden == true)
         {
@@ -48,7 +52,7 @@ internal static class SplitLayout
             msgs.Insert(0, new Msg.TogglePreview());
         }
 
-        if (settings.SplitOpen == true)
+        if (!restores && settings.SplitOpen == true)
         {
             msgs.Add(new Msg.ToggleSplit(views.Count > 1 ? WorkerRuntime.ReadViewOptions(views[1]) : null));
         }
