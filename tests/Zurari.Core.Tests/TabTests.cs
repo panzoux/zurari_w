@@ -254,7 +254,14 @@ public class TabTests
         Assert.Equal(First, state.ActiveTab);
         Assert.Equal(1, state.FocusedPane);
         Assert.Equal(2, state.Panes.Length);
-        Assert.True(start.Panes[0].Columns == state.Panes[0].Columns);
+        var (was, now) = (start.Panes[0].Columns, state.Panes[0].Columns);
+        Assert.Equal(was.Length, now.Length);
+        for (var i = 0; i < was.Length; i++)
+        {
+            Assert.Equal((was[i].Location, was[i].CursorName), (now[i].Location, now[i].CursorName));
+            Assert.True(was[i].AllEntries == now[i].AllEntries);
+        }
+
         Assert.Equal(new TabId(1), Assert.Single(state.OtherTabs).Id);
         Assert.Equal(2, TestEffects.Of<Effect.LoadPreview>(effects).Count);
     }
@@ -262,7 +269,8 @@ public class TabTests
     [Fact]
     public void Switching_to_the_current_or_an_unknown_tab_changes_nothing()
     {
-        var start = ThreeTabs();
+        // Owing a jump: a switch that is no switch must not ask for it either.
+        var start = ThreeTabs() with { LiveJumps = [new PendingJump(@"C:\a", null)] };
 
         Msg[] ignored =
         [
@@ -346,7 +354,7 @@ public class TabTests
         var parked = left.OtherTabs[0].Panes[0];
         Assert.Null(parked.Search);
         Assert.False(parked.NeedsRefresh);
-        Assert.Empty(TestEffects.Of<Effect.ReadDirectory>(effects));
+        Assert.DoesNotContain(TestEffects.Of<Effect.ReadDirectory>(effects), r => r.At.Pane == parked.Id);
         Assert.Equal("y.txt", parked.Columns[1].CursorName);
 
         var renaming = Then(two, new Msg.RenameRequested(two.Focused.FocusedRef), new Msg.EnterSortMode());
@@ -507,6 +515,305 @@ public class TabTests
         // A tab closed afterwards is made with the set as it is now.
         var closed = Then(state, new Msg.CloseTab());
         Assert.Equal(["g"], closed.ClosedTabs[0].Panes[0].Columns[0].CollapsedGroups);
+    }
+
+    // ---- Arriving ------------------------------------------------------------------------------
+
+    private static readonly PendingJump Owed = new(@"C:\a\b", "z");
+
+    private static Effect.ResolveJump Ask(int pane, PendingJump jump) =>
+        new(new PaneId(pane), jump.Folder, BaseDirectory: null, Reveal: jump.CursorName);
+
+    /// <summary>Every live column is loading and asked for once, and nothing else is read.</summary>
+    private static void AssertAllReadAgain(AppState state, IReadOnlyList<Effect> effects)
+    {
+        var reads = TestEffects.Of<Effect.ReadDirectory>(effects);
+        var columns = 0;
+        foreach (var pane in state.Panes)
+        {
+            for (var i = 0; i < pane.Columns.Length; i++)
+            {
+                columns++;
+                var column = pane.Columns[i];
+                Assert.Equal(LoadState.Loading, column.Load);
+                Assert.Contains(new Effect.ReadDirectory(pane.Ref(i), column.Location), reads);
+            }
+        }
+
+        Assert.Equal(columns, reads.Count);
+    }
+
+    /// <summary>Tab 1 on screen, tab 0 parked and owing <paramref name="jumps"/>, one per pane.</summary>
+    private static AppState ParkedOwing(AppState start, params PendingJump?[] jumps)
+    {
+        var two = Then(start, new Msg.NewTab());
+        return two with { OtherTabs = [two.OtherTabs[0] with { PendingJumps = [.. jumps] }] };
+    }
+
+    /// <summary>A pane showing the whole chain to <c>C:\a</c>, as a jump there leaves it.</summary>
+    private static AppState Chained() => AppState.SinglePane(
+        [
+            Drives(new Entry(@"C:\", EntryKind.Drive)),
+            Folder(@"C:\", new Entry("a", EntryKind.Directory)),
+            Files(@"C:\a", "x.txt", "y.txt"),
+        ],
+        2);
+
+    [Theory]
+    [InlineData("activate")]
+    [InlineData("next")]
+    [InlineData("previous")]
+    [InlineData("place")]
+    [InlineData("close")]
+    [InlineData("close by id")]
+    public void Arriving_at_a_tab_reads_every_column_again(string route)
+    {
+        var two = Then(Browsing(), new Msg.NewTab());
+        Msg msg = route switch
+        {
+            "activate" => new Msg.ActivateTab(First),
+            "next" => new Msg.CycleTab(1),
+            "previous" => new Msg.CycleTab(-1),
+            "place" => new Msg.ActivateTabAt(0),
+            "close" => new Msg.CloseTab(),
+            _ => new Msg.CloseTab(two.ActiveTab),
+        };
+
+        var (state, effects) = Step(two, msg);
+
+        Assert.Equal(First, state.ActiveTab);
+        AssertAllReadAgain(state, effects);
+        Assert.Equal(2, state.Focused.Columns[1].Entries.Length);
+        Assert.Empty(TestEffects.Of<Effect.ResolveJump>(effects));
+    }
+
+    [Fact]
+    public void Arriving_at_a_split_tab_reads_both_panes()
+    {
+        var two = Then(Browsing(), new Msg.ToggleSplit(), new Msg.NewTab());
+
+        var (state, effects) = Step(two, new Msg.CycleTab(1));
+
+        Assert.Equal(2, state.Panes.Length);
+        AssertAllReadAgain(state, effects);
+    }
+
+    [Fact]
+    public void Arriving_asks_again_for_columns_left_loading_or_failed()
+    {
+        var failed = new Column(new Location.RealDirectory(@"C:\c"), [], Load: LoadState.Error)
+        {
+            ErrorMessage = "denied",
+        };
+        var start = AppState.SinglePane(
+            [Files(@"C:\a", "x.txt"), new Column(new Location.RealDirectory(@"C:\b"), []), failed], 0);
+
+        var (state, effects) = Step(Then(start, new Msg.NewTab()), new Msg.CycleTab(1));
+
+        AssertAllReadAgain(state, effects);
+    }
+
+    [Fact]
+    public void Marks_and_the_cursor_survive_the_listing_that_arrival_asked_for()
+    {
+        var start = Then(Browsing(), new Msg.ToggleMark(new ColumnRef(new PaneId(0), 1), 1), new Msg.NewTab());
+        var back = Then(start, new Msg.CycleTab(1));
+
+        var state = Then(back, new Msg.DirectoryLoaded(
+            back.Focused.Ref(1),
+            new Location.RealDirectory(@"C:\a"),
+            [new Entry("w.txt", EntryKind.File), new Entry("x.txt", EntryKind.File), new Entry("y.txt", EntryKind.File)]));
+
+        var column = state.Focused.Columns[1];
+        Assert.Equal("y.txt", column.CursorName);
+        Assert.Equal("y.txt", Assert.Single(column.AllEntries, e => e.IsMarked).Name);
+    }
+
+    [Fact]
+    public void A_new_tab_does_not_read_what_is_already_loaded()
+    {
+        var (_, effects) = Step(Browsing(), new Msg.NewTab());
+
+        Assert.Empty(TestEffects.Of<Effect.ReadDirectory>(effects));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Arriving_does_not_overwrite_a_cursor_remembered_from_another_tab(bool close)
+    {
+        var two = Then(Browsing(), new Msg.NewTab());
+        var folder = new Location.RealDirectory(@"C:\a");
+        var moved = Then(two, new Msg.CursorDown(two.Focused.Ref(1)));
+        Assert.Equal("y.txt", moved.RecallCursor(folder));
+
+        var state = Then(moved, close ? new Msg.CloseTab() : new Msg.CycleTab(1));
+        Assert.Equal("x.txt", state.Focused.Columns[1].CursorName);
+        Assert.Equal("y.txt", state.RecallCursor(folder));
+
+        // Nor does the listing, which leaves the cursor where it was.
+        state = Then(state, new Msg.DirectoryLoaded(state.Focused.Ref(1), folder, state.Focused.Columns[1].AllEntries));
+        Assert.Equal("y.txt", state.RecallCursor(folder));
+    }
+
+    [Fact]
+    public void An_owed_jump_is_asked_on_arrival_after_the_reads_and_again_until_it_is_answered()
+    {
+        var parked = ParkedOwing(Browsing(), Owed);
+
+        var (state, effects) = Step(parked, new Msg.ActivateTab(First));
+
+        Assert.Equal(Ask(0, Owed), Assert.Single(TestEffects.Of<Effect.ResolveJump>(effects)));
+        var lastRead = -1;
+        var asked = -1;
+        for (var i = 0; i < effects.Count; i++)
+        {
+            lastRead = effects[i] is Effect.ReadDirectory ? i : lastRead;
+            asked = effects[i] is Effect.ResolveJump ? i : asked;
+        }
+
+        Assert.True(asked > lastRead);
+        Assert.Equal([Owed], state.LiveJumps);
+
+        var (_, again) = Step(Then(state, new Msg.CycleTab(1)), new Msg.CycleTab(1));
+        Assert.Equal(Ask(0, Owed), Assert.Single(TestEffects.Of<Effect.ResolveJump>(again)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_answer_ends_the_owed_jump(bool failed)
+    {
+        var state = Then(ParkedOwing(Browsing(), Owed), new Msg.ActivateTab(First));
+        var id = state.Focused.Id;
+
+        state = Then(state, failed
+            ? new Msg.JumpFailed(id, Owed.Folder, "gone")
+            : new Msg.JumpResolved(id, Owed.Folder, Owed.CursorName));
+
+        Assert.Empty(state.LiveJumps);
+        var (_, effects) = Step(Then(state, new Msg.CycleTab(1)), new Msg.CycleTab(1));
+        Assert.Empty(TestEffects.Of<Effect.ResolveJump>(effects));
+    }
+
+    [Theory]
+    [InlineData(@"C:\typed")]
+    [InlineData(@"c:\A\B")]
+    public void A_failure_for_another_path_leaves_the_jump_owed(string path)
+    {
+        var state = Then(ParkedOwing(Browsing(), Owed), new Msg.ActivateTab(First));
+
+        var (after, _) = Step(state, new Msg.JumpFailed(state.Focused.Id, path, "gone"));
+
+        Assert.Equal("gone", after.Notice);
+        Assert.Equal([Owed], after.LiveJumps);
+    }
+
+    [Fact]
+    public void Answers_for_a_parked_pane_are_ignored_and_the_jump_is_asked_again()
+    {
+        var away = Then(ParkedOwing(Browsing(), Owed), new Msg.ActivateTab(First), new Msg.CycleTab(1));
+        var id = new PaneId(0);
+
+        Assert.Same(away, Step(away, new Msg.JumpResolved(id, Owed.Folder, Owed.CursorName)).State);
+        Assert.Same(away, Step(away, new Msg.JumpFailed(id, Owed.Folder, "gone")).State);
+
+        var (_, effects) = Step(away, new Msg.CycleTab(1));
+        Assert.Equal(Ask(0, Owed), Assert.Single(TestEffects.Of<Effect.ResolveJump>(effects)));
+    }
+
+    [Fact]
+    public void A_copy_of_a_tab_that_owes_a_jump_asks_for_itself()
+    {
+        var start = Browsing() with { LiveJumps = [Owed] };
+
+        var (state, effects) = Step(start, new Msg.NewTab());
+
+        Assert.Equal(Ask(1, Owed), Assert.Single(TestEffects.Of<Effect.ResolveJump>(effects)));
+        Assert.Equal([Owed], state.LiveJumps);
+        Assert.Equal([Owed], state.OtherTabs[0].PendingJumps);
+    }
+
+    [Fact]
+    public void In_a_split_tab_only_the_owing_pane_is_asked_and_each_is_ended_on_its_own()
+    {
+        var split = Then(Browsing(), new Msg.ToggleSplit());
+        var (_, one) = Step(ParkedOwing(split, null, Owed), new Msg.ActivateTab(First));
+        Assert.Equal(Ask(1, Owed), Assert.Single(TestEffects.Of<Effect.ResolveJump>(one)));
+
+        var other = new PendingJump(@"D:\other", null);
+        var (state, both) = Step(ParkedOwing(split, other, Owed), new Msg.ActivateTab(First));
+        Assert.Equal(2, TestEffects.Of<Effect.ResolveJump>(both).Count);
+
+        state = Then(state, new Msg.JumpFailed(new PaneId(0), other.Folder, "gone"));
+        Assert.Equal([null, Owed], state.LiveJumps);
+        Assert.Empty(Then(state, new Msg.JumpFailed(new PaneId(1), Owed.Folder, "gone")).LiveJumps);
+    }
+
+    [Fact]
+    public void A_closed_tabs_jumps_are_not_asked()
+    {
+        var other = new PendingJump(@"D:\other", null);
+        var two = ParkedOwing(Browsing(), Owed) with { LiveJumps = [other] };
+
+        var (state, effects) = Step(two, new Msg.CloseTab());
+
+        Assert.Equal(Ask(0, Owed), Assert.Single(TestEffects.Of<Effect.ResolveJump>(effects)));
+        Assert.Equal([other], Assert.Single(state.ClosedTabs).PendingJumps);
+
+        var (_, parked) = Step(two, new Msg.CloseTab(First));
+        Assert.Empty(TestEffects.Of<Effect.ResolveJump>(parked));
+    }
+
+    [Fact]
+    public void An_answered_jump_lands_the_cursor_once_the_folder_is_listed()
+    {
+        var state = Then(ParkedOwing(Chained(), Owed), new Msg.ActivateTab(First));
+        var id = state.Focused.Id;
+
+        var (jumped, effects) = Step(state, new Msg.JumpResolved(id, Owed.Folder, Owed.CursorName));
+        var read = Assert.Single(TestEffects.Of<Effect.ReadDirectory>(effects), r => r.At.Index == 3);
+
+        state = Then(jumped, new Msg.DirectoryLoaded(
+            read.At, read.Location, [new Entry("y", EntryKind.File), new Entry("z", EntryKind.File)]));
+
+        Assert.Equal(3, state.Focused.FocusedColumn);
+        Assert.Equal("z", state.Focused.Columns[3].CursorName);
+    }
+
+    [Fact]
+    public void An_answered_jump_moves_the_cursor_of_a_column_that_was_kept()
+    {
+        var owed = new PendingJump(@"C:\a", "y.txt");
+        var state = Then(ParkedOwing(Chained(), owed), new Msg.ActivateTab(First));
+
+        var (jumped, effects) = Step(state, new Msg.JumpResolved(state.Focused.Id, owed.Folder, owed.CursorName));
+
+        Assert.Empty(TestEffects.Of<Effect.ReadDirectory>(effects));
+        Assert.Equal("y.txt", jumped.Focused.Columns[2].CursorName);
+
+        // The listing asked for on arrival keeps it there.
+        state = Then(jumped, new Msg.DirectoryLoaded(
+            jumped.Focused.Ref(2), new Location.RealDirectory(owed.Folder), jumped.Focused.Columns[2].AllEntries));
+        Assert.Equal("y.txt", state.Focused.Columns[2].CursorName);
+    }
+
+    [Theory]
+    [InlineData(@"C:\a", 2)] // the column on screen
+    [InlineData(@"C:\a\b", 3)] // one the jump opens
+    public void A_name_that_is_gone_leaves_the_first_row(string folder, int index)
+    {
+        var owed = new PendingJump(folder, "gone");
+        var state = Then(ParkedOwing(Chained(), owed), new Msg.ActivateTab(First));
+
+        var (jumped, effects) = Step(state, new Msg.JumpResolved(state.Focused.Id, owed.Folder, owed.CursorName));
+        var read = Assert.Single(TestEffects.Of<Effect.ReadDirectory>(effects), r => r.At.Index == index);
+        state = Then(jumped, new Msg.DirectoryLoaded(
+            read.At, read.Location, [new Entry("m", EntryKind.File), new Entry("n", EntryKind.File)]));
+
+        var column = state.Focused.Columns[index];
+        Assert.Equal((LoadState.Loaded, "m"), (column.Load, column.CursorName));
+        Assert.Empty(state.LiveJumps);
     }
 
     [Fact]

@@ -257,7 +257,8 @@ public class TransitionProperties
                 Gen.OneOfConst<string?>(null, "a", "x.txt"),
                 GenIsMove)
             .Select(t => (Msg)new Msg.JumpResolved(t.Item1, t.Item2, t.Item3, t.Item4)),
-        GenPath.Select(p => (Msg)new Msg.JumpFailed(p, "not found")),
+        Gen.Select(GenPaneId, Gen.OneOf(Gen.Const(@"C:\a"), GenPath))
+            .Select(t => (Msg)new Msg.JumpFailed(t.Item1, t.Item2, "not found")),
         Gen.Select(
                 Gen.OneOfConst(OperationKind.Copy, OperationKind.Move, OperationKind.Delete, OperationKind.Rename),
                 GenRecord.Array[0, 3])
@@ -347,7 +348,38 @@ public class TransitionProperties
                 }
             }
 
+            if (next.ActiveTab != state.ActiveTab && msg is not Msg.NewTab)
+            {
+                AssertArrivalReadsEverything(next, effects);
+            }
+
             state = next;
+        }
+    }
+
+    /// <summary>
+    /// A tab that has just come on screen: every column is loading and asked for once, and every owed
+    /// jump is asked. Matched by location as well as ref, because a parked cursor can have been moved
+    /// (a section collapsed from another tab), and then the child column is replaced after the old
+    /// one's read was already listed.
+    /// </summary>
+    private static void AssertArrivalReadsEverything(AppState state, IReadOnlyList<Effect> effects)
+    {
+        var reads = TestEffects.Of<Effect.ReadDirectory>(effects);
+        var jumps = TestEffects.Of<Effect.ResolveJump>(effects);
+        for (var p = 0; p < state.Panes.Length; p++)
+        {
+            var pane = state.Panes[p];
+            for (var i = 0; i < pane.Columns.Length; i++)
+            {
+                var at = pane.Ref(i);
+                var location = pane.Columns[i].Location;
+                Assert.Equal(LoadState.Loading, pane.Columns[i].Load);
+                Assert.Single(reads, r => r.At == at && r.Location == location);
+            }
+
+            var owed = state.LiveJumps.IsEmpty ? null : state.LiveJumps[p];
+            Assert.Equal(owed is null ? 0 : 1, jumps.FindAll(j => j.Pane == pane.Id).Count);
         }
     }
 
@@ -450,6 +482,7 @@ public class TransitionProperties
                     new Msg.ShellOpFailed(at, t.Item4, "error"),
                     new Msg.ViewRestored(closed, ViewOptions.Default),
                     new Msg.JumpResolved(closed, @"C:\a", null),
+                    new Msg.JumpFailed(closed, @"C:\a", "not found"),
                 };
                 foreach (var msg in late)
                 {

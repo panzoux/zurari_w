@@ -49,6 +49,19 @@ public sealed class JumpResolverTests : IDisposable
     }
 
     [Fact]
+    public void An_asked_for_name_is_revealed_in_a_folder_but_not_over_a_file()
+    {
+        var folder = Path.Combine(root, "Alpha");
+        var inFolder = Assert.IsType<Msg.JumpResolved>(
+            JumpResolver.Resolve(new Effect.ResolveJump(Pane, folder, null, Select: true, Reveal: "Beta")));
+        Assert.Equal((folder, "Beta", false), (inFolder.Directory, inFolder.RevealName, inFolder.Select));
+
+        var file = Assert.IsType<Msg.JumpResolved>(
+            JumpResolver.Resolve(new Effect.ResolveJump(Pane, Path.Combine(folder, "Note.TXT"), null, Reveal: "Beta")));
+        Assert.Equal("Note.TXT", file.RevealName);
+    }
+
+    [Fact]
     public void Quotes_trailing_separators_and_a_relative_path_are_understood()
     {
         var quoted = Assert.IsType<Msg.JumpResolved>(Resolve("\"" + Path.Combine(root, "Alpha") + "\\\" "));
@@ -116,6 +129,7 @@ public sealed class JumpResolverTests : IDisposable
 
         var failed = Assert.IsType<Msg.JumpFailed>(Resolve(asked));
 
+        Assert.Equal(Pane, failed.Pane);
         Assert.Equal(asked, failed.Path);
         Assert.False(string.IsNullOrEmpty(failed.Error));
     }

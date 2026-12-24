@@ -625,16 +625,17 @@ public abstract record Msg
     /// <summary>
     /// A <see cref="Effect.ResolveJump"/> found <paramref name="Directory"/> (full path, real case).
     /// <paramref name="Pane"/> shows the whole chain to it - drive list, root, each folder down -
-    /// and focuses it, with the cursor on <paramref name="RevealName"/> when a file was asked for.
-    /// Ignored for a pane that no longer exists.
+    /// and focuses it, with the cursor on <paramref name="RevealName"/> when there is one. A jump the
+    /// pane was owed is done with. Ignored for a pane that is not on screen.
     /// </summary>
     public sealed record JumpResolved(PaneId Pane, string Directory, string? RevealName, bool Select = false) : Msg;
 
     /// <summary>
     /// A <see cref="Effect.ResolveJump"/> for <paramref name="Path"/> (as asked) found nothing. A
-    /// notice, and <paramref name="Path"/> leaves the history if it was there (zrr).
+    /// notice, and <paramref name="Path"/> leaves the history if it was there (zrr). A jump
+    /// <paramref name="Pane"/> was owed to that very path is given up. Ignored for a pane not on screen.
     /// </summary>
-    public sealed record JumpFailed(string Path, string Error) : Msg;
+    public sealed record JumpFailed(PaneId Pane, string Path, string Error) : Msg;
 
     /// <summary>
     /// An operation ended (7d): one row per top-level item, stamped <paramref name="FinishedAt"/> by

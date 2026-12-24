@@ -48,6 +48,9 @@ public static partial class Transition
             NextPaneId = nextPaneId,
             NextTabId = left.NextTabId + 1,
         };
+
+        // The originals' answers will name the original panes, so the copy asks for itself.
+        AskOwedJumps(next, effects);
         return (next, effects);
     }
 
@@ -80,9 +83,7 @@ public static partial class Transition
         tabs = tabs.RemoveAt(index);
 
         // The right neighbour has moved into this place; at the right end, the left one.
-        // 7f.2: the arriving panes are to be read again, their PendingJumps sent as ResolveJump, and
-        // RememberFocusedCursor skipped. For now arriving is only the swap.
-        return (Show(left, tabs, Math.Min(index, tabs.Length - 1)) with { ClosedTabs = closedTabs }, effects);
+        return Arrive(Show(left, tabs, Math.Min(index, tabs.Length - 1)) with { ClosedTabs = closedTabs }, effects);
     }
 
     private static (AppState, IReadOnlyList<Effect>) ActivateTab(AppState state, TabId id) =>
@@ -108,10 +109,59 @@ public static partial class Transition
         }
 
         var (left, effects) = Leave(state);
+        return Arrive(Show(left, Bar(left), index), effects);
+    }
 
-        // 7f.2: the arriving panes are to be read again, their PendingJumps sent as ResolveJump, and
-        // RememberFocusedCursor skipped. For now arriving is only the swap.
-        return (Show(left, Bar(left), index), effects);
+    /// <summary>
+    /// Brings a parked tab up to date once it is on screen: every column is read again, whatever its
+    /// state (answers that came while it was parked were dropped), and then each owed jump is asked.
+    /// </summary>
+    private static (AppState, IReadOnlyList<Effect>) Arrive(AppState state, List<Effect> effects)
+    {
+        // Every live pane is an arriving one, and Leave left none of them in a mode.
+        var (arrived, reads) = RereadWhere(state, (_, _) => true);
+        effects.AddRange(reads);
+        AskOwedJumps(arrived, effects);
+        return (arrived, effects);
+    }
+
+    /// <summary>
+    /// A <see cref="Effect.ResolveJump"/> for each live pane owed one. The jump stays owed until that
+    /// pane is answered, so leaving first and coming back asks again.
+    /// </summary>
+    private static void AskOwedJumps(AppState state, List<Effect> effects)
+    {
+        for (var p = 0; p < state.LiveJumps.Length; p++)
+        {
+            if (state.LiveJumps[p] is { } jump)
+            {
+                effects.Add(new Effect.ResolveJump(
+                    state.Panes[p].Id, jump.Folder, BaseDirectory: null, Reveal: jump.CursorName));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Ends what the live pane at <paramref name="index"/> is owed. With nothing owed to any pane,
+    /// <see cref="AppState.LiveJumps"/> is empty again.
+    /// </summary>
+    private static AppState ClearJump(AppState state, int index)
+    {
+        if (state.LiveJumps.IsEmpty || state.LiveJumps[index] is null)
+        {
+            return state;
+        }
+
+        var jumps = state.LiveJumps.SetItem(index, null);
+        foreach (var jump in jumps)
+        {
+            if (jump is not null)
+            {
+                return state with { LiveJumps = jumps };
+            }
+        }
+
+        return state with { LiveJumps = [] };
     }
 
     private static AppState MoveTab(AppState state, TabId id, int toIndex)
@@ -143,8 +193,8 @@ public static partial class Transition
     /// <summary>
     /// Makes the live panes ready to be parked, whatever happens to them next: no search or Leap (as
     /// when a pane loses focus), no rename, and no preview - one still loading is cancelled. A read
-    /// held back by an open mode is not sent: nothing would take its answer, and arriving at a tab is
-    /// to read everything again (7f.2). The picker, the address bar and the report window name a pane
+    /// held back by an open mode is not sent: nothing would take its answer, and arriving at a tab
+    /// reads everything again. The picker, the address bar and the report window name a pane
     /// that is no longer live afterwards, so <see cref="DropOrphanedOverlays"/> closes them.
     /// </summary>
     private static (AppState State, List<Effect> Effects) Leave(AppState state)

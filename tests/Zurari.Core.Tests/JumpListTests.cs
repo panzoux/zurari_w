@@ -416,7 +416,7 @@ public class JumpListTests
     {
         var state = InUsers() with { History = [@"C:\gone", @"C:\here"] };
 
-        var (next, _) = Transition.Apply(state, new Msg.JumpFailed(@"c:\GONE", "見つかりません: c:\\GONE"));
+        var (next, _) = Transition.Apply(state, new Msg.JumpFailed(state.Focused.Id, @"c:\GONE", "見つかりません: c:\\GONE"));
 
         Assert.Equal([@"C:\here"], next.History);
         Assert.Contains("履歴から削除しました", next.Notice);

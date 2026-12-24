@@ -205,9 +205,12 @@ public abstract record Effect
     /// really is: quotes trimmed, <c>%VARS%</c> expanded, relative to <paramref name="BaseDirectory"/>,
     /// every segment in its real letter case. A folder reports <see cref="Msg.JumpResolved"/>; a file
     /// reports its folder with the file as the name to reveal; anything else
-    /// <see cref="Msg.JumpFailed"/> carrying <paramref name="Path"/> as given.
+    /// <see cref="Msg.JumpFailed"/> carrying <paramref name="Path"/> as given. <paramref name="Reveal"/>
+    /// names the entry to put the cursor on when <paramref name="Path"/> is a folder; the folder is
+    /// then not selected.
     /// </summary>
-    public sealed record ResolveJump(PaneId Pane, string Path, string? BaseDirectory, bool Select = false) : Effect;
+    public sealed record ResolveJump(
+        PaneId Pane, string Path, string? BaseDirectory, bool Select = false, string? Reveal = null) : Effect;
 
     /// <summary>
     /// Append <paramref name="Report"/> to the operation log file (7d), one line per row. Best effort:

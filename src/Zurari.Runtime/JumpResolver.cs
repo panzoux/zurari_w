@@ -17,7 +17,7 @@ public static class JumpResolver
     public static Msg Resolve(Effect.ResolveJump effect)
     {
         ArgumentNullException.ThrowIfNull(effect);
-        var notFound = new Msg.JumpFailed(effect.Path, "見つかりません: " + effect.Path);
+        var notFound = new Msg.JumpFailed(effect.Pane, effect.Path, "見つかりません: " + effect.Path);
 
         string full;
         try
@@ -49,7 +49,7 @@ public static class JumpResolver
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            return new Msg.JumpFailed(effect.Path, "パスが正しくありません: " + effect.Path);
+            return new Msg.JumpFailed(effect.Pane, effect.Path, "パスが正しくありません: " + effect.Path);
         }
 
         try
@@ -59,9 +59,10 @@ public static class JumpResolver
                 // A hidden folder may have no row to put the cursor on, and another row must not
                 // stand in for it: go into it instead.
                 var select = effect.Select
+                    && effect.Reveal is null
                     && (Path.GetDirectoryName(full) is null
                         || (File.GetAttributes(full) & (FileAttributes.Hidden | FileAttributes.System)) == 0);
-                return new Msg.JumpResolved(effect.Pane, RealCase(full), RevealName: null, select);
+                return new Msg.JumpResolved(effect.Pane, RealCase(full), effect.Reveal, select);
             }
 
             if (File.Exists(full) && Path.GetDirectoryName(full) is { } folder)
@@ -72,7 +73,7 @@ public static class JumpResolver
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            return new Msg.JumpFailed(effect.Path, ex.Message);
+            return new Msg.JumpFailed(effect.Pane, effect.Path, ex.Message);
         }
 
         return notFound;

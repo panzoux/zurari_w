@@ -17,7 +17,14 @@ public static partial class Transition
 
         var (applied, effects) = ApplyCore(state, msg);
         (applied, effects) = ReconcileModes(applied, effects);
-        var remembered = RecordFocusedVisit(state, DropOrphanedOverlays(RememberFocusedCursor(state, applied)));
+        // Arriving at a tab moves no cursor: what its panes show may be older than what another tab
+        // has recorded since.
+        if (applied.ActiveTab == state.ActiveTab)
+        {
+            applied = RememberFocusedCursor(state, applied);
+        }
+
+        var remembered = RecordFocusedVisit(state, DropOrphanedOverlays(applied));
         var result = (State: remembered, Effects: effects);
         foreach (var pane in remembered.Panes)
         {
@@ -232,7 +239,7 @@ public static partial class Transition
             Msg.AddressTextChanged m => (AddressTextChanged(state, m.Text), NoEffects),
             Msg.EndAddress m => EndAddress(state, m.Submit),
             Msg.JumpResolved m => JumpResolved(state, m.Pane, m.Directory, m.RevealName, m.Select),
-            Msg.JumpFailed m => (JumpFailed(state, m.Path, m.Error), NoEffects),
+            Msg.JumpFailed m => (JumpFailed(state, m.Pane, m.Path, m.Error), NoEffects),
             Msg.OperationFinished m => OperationFinished(state, m.Kind, m.FinishedAt, m.Records, m.Plan),
             Msg.OpenReports => (OpenReports(state), NoEffects),
             Msg.ReportStep m => (ReportStep(state, m.Delta), NoEffects),

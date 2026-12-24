@@ -390,6 +390,9 @@ public static partial class Transition
         }
 
         var jumped = state.WithPane(pane with { Columns = columns.MoveToImmutable(), FocusedColumn = focused });
+
+        // The pane has gone somewhere, so it is no longer owed a jump - this one or any other.
+        jumped = ClearJump(jumped, jumped.IndexOfPane(id));
         return (jumped with { InputMode = InputMode.Normal }, reads);
     }
 
@@ -426,10 +429,25 @@ public static partial class Transition
         return chain;
     }
 
-    private static AppState JumpFailed(AppState state, string path, string error)
+    /// <remarks>
+    /// Ignored for a pane that is not on screen: a parked one stays owed, and asks again on return.
+    /// A failure for some other path (typed in the address bar) does not end an owed jump.
+    /// </remarks>
+    private static AppState JumpFailed(AppState state, PaneId id, string path, string error)
     {
+        var index = state.IndexOfPane(id);
+        if (index < 0)
+        {
+            return state;
+        }
+
         var forgotten = state.ForgetVisit(path);
         var notice = ReferenceEquals(forgotten, state) ? error : error + " (履歴から削除しました)";
+        if (!state.LiveJumps.IsEmpty && string.Equals(state.LiveJumps[index]?.Folder, path, StringComparison.Ordinal))
+        {
+            forgotten = ClearJump(forgotten, index);
+        }
+
         return forgotten with { Notice = notice };
     }
 
