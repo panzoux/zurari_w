@@ -87,7 +87,8 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Forgets the per-pane gates and caches of panes that no longer exist, and the last-rendered
+    /// Forgets the per-pane gates and caches of panes that are not on screen (closed, or parked in
+    /// another tab - arriving there reads everything again), and the last-rendered
     /// record of rows that no longer show a pane, so closing the split does not pin their row arrays
     /// or leave a stale preview request to be submitted - and a pane that opens in the row later is
     /// always drawn. Returns whether any row had been rendered and is now empty.

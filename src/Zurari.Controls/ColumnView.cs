@@ -204,6 +204,12 @@ public sealed class ColumnView : Control
     /// </summary>
     private int? lastSyncedCursorIndex;
 
+    /// <summary>
+    /// The next <see cref="Column"/> is another pane's: its cursor row is brought into view even if
+    /// the row number is the one already synced.
+    /// </summary>
+    internal void ForgetSyncedCursor() => lastSyncedCursorIndex = null;
+
     static ColumnView()
     {
         DefaultStyleKeyProperty.OverrideMetadata(

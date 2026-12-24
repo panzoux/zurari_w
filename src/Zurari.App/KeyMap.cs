@@ -25,6 +25,14 @@ namespace Zurari.App;
 /// Tab and Shift+Tab are owned only while split, and both focus the other pane.
 /// </para>
 /// <para>
+/// Window tabs (7f): Ctrl+T opens a copy of the current tab, Ctrl+F4 closes it, Ctrl+Tab / Ctrl+PageDown
+/// and Ctrl+Shift+Tab / Ctrl+PageUp step through them, Ctrl+1 … Ctrl+8 show the tab at that place and
+/// Ctrl+9 the last one (digit row or numpad), and Ctrl+Shift+PageUp / PageDown move the current tab
+/// left / right. Ctrl+W stays the split's. These are taken before the focused control sees them
+/// (<see cref="IsTakenEarly"/>), and holding Ctrl+T or Ctrl+F4 down acts once
+/// (<see cref="SwallowsRepeat"/>).
+/// </para>
+/// <para>
 /// The plain letters claimed in normal mode are <c>S</c> (sort), <c>o</c>, <c>c</c> and <c>m</c>
 /// (the split: sync to, copy to and move to the other pane - with one pane, <c>c</c>/<c>m</c> ask where
 /// to), and <c>b</c> / <c>h</c> (the pins and the history, 7c). Shift+B pins the folder under the cursor
@@ -70,9 +78,44 @@ internal static class KeyMap
             (Key.L, ModifierKeys.Control) => new Msg.BeginAddress(),
             (Key.L, ModifierKeys.Shift) => new Msg.OpenReports(),
             (Key.K, ModifierKeys.Shift) => new Msg.CreateFolderAtCursor(state.Focused.FocusedRef),
-            _ => null,
+            _ => ResolveTabKey(key, modifiers, state),
         };
     }
+
+    private static Msg? ResolveTabKey(Key key, ModifierKeys modifiers, AppState state) => (key, modifiers) switch
+    {
+        (Key.T, ModifierKeys.Control) => new Msg.NewTab(),
+        (Key.F4, ModifierKeys.Control) => new Msg.CloseTab(),
+        (Key.Tab or Key.PageDown, ModifierKeys.Control) => new Msg.CycleTab(1),
+        (Key.Tab, ModifierKeys.Control | ModifierKeys.Shift) or (Key.PageUp, ModifierKeys.Control) =>
+            new Msg.CycleTab(-1),
+        ( >= Key.D1 and <= Key.D8, ModifierKeys.Control) => new Msg.ActivateTabAt(key - Key.D1),
+        ( >= Key.NumPad1 and <= Key.NumPad8, ModifierKeys.Control) => new Msg.ActivateTabAt(key - Key.NumPad1),
+        (Key.D9 or Key.NumPad9, ModifierKeys.Control) => new Msg.ActivateTabAt(-1),
+        (Key.PageUp, ModifierKeys.Control | ModifierKeys.Shift) =>
+            new Msg.MoveTab(state.ActiveTab, state.ActiveTabIndex - 1),
+        (Key.PageDown, ModifierKeys.Control | ModifierKeys.Shift) =>
+            new Msg.MoveTab(state.ActiveTab, state.ActiveTabIndex + 1),
+        _ => null,
+    };
+
+    /// <summary>Whether <paramref name="msg"/> is one of the tab keys'.</summary>
+    public static bool IsTabCommand(Msg msg) =>
+        msg is Msg.NewTab or Msg.CloseTab or Msg.CycleTab or Msg.ActivateTabAt or Msg.MoveTab;
+
+    /// <summary>
+    /// Whether the key behind <paramref name="msg"/> is taken in the window's preview (tunnelling)
+    /// event, before the focused control or WPF can use it: Tab and Ctrl+Tab are WPF's focus
+    /// navigation, the column list moves its cursor on PageUp / PageDown whatever is held, and Alt
+    /// belongs to the menu.
+    /// </summary>
+    public static bool IsTakenEarly(Msg msg) => msg is Msg.FocusPane or Msg.ToggleTaskPanel || IsTabCommand(msg);
+
+    /// <summary>
+    /// Whether an auto-repeat of the key behind <paramref name="msg"/> does nothing: a held key must
+    /// not open or close a row of tabs. Stepping through them may repeat.
+    /// </summary>
+    public static bool SwallowsRepeat(Msg msg) => msg is Msg.NewTab or Msg.CloseTab;
 
     /// <summary>
     /// The message for a key the open picker owns, or <c>null</c> to let its text box have it. ↑↓ and

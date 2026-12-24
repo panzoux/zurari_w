@@ -96,7 +96,6 @@ public class KeyMapTests
     [InlineData(Key.C, ModifierKeys.Control)]
     [InlineData(Key.X, ModifierKeys.Control)]
     [InlineData(Key.V, ModifierKeys.Control)]
-    [InlineData(Key.Tab, ModifierKeys.Control)]
     [InlineData(Key.O, ModifierKeys.Control)]
     [InlineData(Key.W, ModifierKeys.None)]
     public void Chords_that_look_like_split_keys_are_left_alone(Key key, ModifierKeys modifiers)
@@ -201,5 +200,113 @@ public class KeyMapTests
     public void Any_other_key_closes_the_mode_and_goes_where_it_would_have(Key key, ModifierKeys modifiers)
     {
         Assert.Equal(new KeyMap.SortKeyOutcome.Close(), KeyMap.ResolveSortMode(key, modifiers));
+    }
+
+    private static AppState WithTabs(int count)
+    {
+        var state = AppState.Initial;
+        while (state.TabCount < count)
+        {
+            (state, _) = Transition.Apply(state, new Msg.NewTab());
+        }
+
+        return state;
+    }
+
+    [Fact]
+    public void Ctrl_T_opens_a_tab_and_ctrl_F4_closes_one()
+    {
+        Assert.Equal(new Msg.NewTab(), KeyMap.ResolveNormal(Key.T, ModifierKeys.Control, AppState.Initial));
+        Assert.Equal(new Msg.CloseTab(), KeyMap.ResolveNormal(Key.F4, ModifierKeys.Control, AppState.Initial));
+    }
+
+    [Theory]
+    [InlineData(Key.Tab, ModifierKeys.Control, 1)]
+    [InlineData(Key.PageDown, ModifierKeys.Control, 1)]
+    [InlineData(Key.Tab, ModifierKeys.Control | ModifierKeys.Shift, -1)]
+    [InlineData(Key.PageUp, ModifierKeys.Control, -1)]
+    public void Tabs_are_stepped_through(Key key, ModifierKeys modifiers, int delta)
+    {
+        Assert.Equal(new Msg.CycleTab(delta), KeyMap.ResolveNormal(key, modifiers, AppState.Initial));
+    }
+
+    [Theory]
+    [InlineData(Key.D1, 0)]
+    [InlineData(Key.D8, 7)]
+    [InlineData(Key.D9, -1)]
+    [InlineData(Key.NumPad1, 0)]
+    [InlineData(Key.NumPad5, 4)]
+    [InlineData(Key.NumPad8, 7)]
+    [InlineData(Key.NumPad9, -1)]
+    public void Ctrl_and_a_digit_shows_the_tab_at_that_place(Key key, int index)
+    {
+        Assert.Equal(new Msg.ActivateTabAt(index), KeyMap.ResolveNormal(key, ModifierKeys.Control, AppState.Initial));
+    }
+
+    [Theory]
+    [InlineData(Key.D0, ModifierKeys.Control)]
+    [InlineData(Key.D1, ModifierKeys.None)]
+    [InlineData(Key.D1, ModifierKeys.Control | ModifierKeys.Alt)]
+    [InlineData(Key.T, ModifierKeys.None)]
+    [InlineData(Key.F4, ModifierKeys.None)]
+    [InlineData(Key.PageDown, ModifierKeys.None)]
+    public void Near_misses_of_the_tab_keys_mean_nothing(Key key, ModifierKeys modifiers)
+    {
+        Assert.Null(KeyMap.ResolveNormal(key, modifiers, AppState.Initial));
+    }
+
+    [Fact]
+    public void Ctrl_shift_page_keys_move_the_current_tab()
+    {
+        var state = WithTabs(3);
+        const ModifierKeys CtrlShift = ModifierKeys.Control | ModifierKeys.Shift;
+
+        Assert.Equal(new Msg.MoveTab(state.ActiveTab, 1), KeyMap.ResolveNormal(Key.PageUp, CtrlShift, state));
+        Assert.Equal(new Msg.MoveTab(state.ActiveTab, 3), KeyMap.ResolveNormal(Key.PageDown, CtrlShift, state));
+    }
+
+    [Fact]
+    public void Plain_tab_stays_the_panes_with_several_tabs()
+    {
+        var (split, _) = Transition.Apply(WithTabs(2), new Msg.ToggleSplit());
+
+        Assert.Null(KeyMap.ResolveNormal(Key.Tab, ModifierKeys.None, WithTabs(2)));
+        Assert.Equal(new Msg.FocusPane(split.Panes[1].Id), KeyMap.ResolveNormal(Key.Tab, ModifierKeys.None, split));
+        Assert.Equal(new Msg.FocusPane(split.Panes[1].Id), KeyMap.ResolveNormal(Key.Tab, ModifierKeys.Shift, split));
+    }
+
+    [Fact]
+    public void Tab_keys_pane_focus_and_the_task_panel_are_taken_early()
+    {
+        Msg[] early =
+        [
+            new Msg.NewTab(), new Msg.CloseTab(), new Msg.CycleTab(1), new Msg.ActivateTabAt(0),
+            new Msg.MoveTab(new TabId(0), 1), new Msg.FocusPane(new PaneId(0)), new Msg.ToggleTaskPanel(),
+        ];
+        foreach (var msg in early)
+        {
+            Assert.True(KeyMap.IsTakenEarly(msg), msg.ToString());
+        }
+
+        Assert.False(KeyMap.IsTakenEarly(new Msg.ToggleSplit()));
+        Assert.False(KeyMap.IsTakenEarly(new Msg.EnterSortMode()));
+        Assert.False(KeyMap.IsTabCommand(new Msg.FocusPane(new PaneId(0))));
+        Assert.False(KeyMap.IsTabCommand(new Msg.ToggleTaskPanel()));
+    }
+
+    [Fact]
+    public void Only_opening_and_closing_ignore_auto_repeat()
+    {
+        Assert.True(KeyMap.SwallowsRepeat(new Msg.NewTab()));
+        Assert.True(KeyMap.SwallowsRepeat(new Msg.CloseTab()));
+        Assert.False(KeyMap.SwallowsRepeat(new Msg.CycleTab(1)));
+        Assert.False(KeyMap.SwallowsRepeat(new Msg.ActivateTabAt(0)));
+        Assert.False(KeyMap.SwallowsRepeat(new Msg.MoveTab(new TabId(0), 1)));
+    }
+
+    [Fact]
+    public void Ctrl_T_in_sort_mode_only_closes_it()
+    {
+        Assert.IsType<KeyMap.SortKeyOutcome.Close>(KeyMap.ResolveSortMode(Key.T, ModifierKeys.Control));
     }
 }

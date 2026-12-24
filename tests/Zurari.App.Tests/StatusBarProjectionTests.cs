@@ -157,4 +157,17 @@ public class StatusBarProjectionTests
 
         Assert.Equal("2 件 | マーク: 1", StateProjection.ProjectStatusBar(state).Summary);
     }
+
+    [Fact]
+    public void With_several_tabs_the_summary_says_which_one_this_is()
+    {
+        var state = StateWith(Folder(new Entry("a.txt", EntryKind.File)));
+        var (two, _) = Transition.Apply(state, new Msg.NewTab());
+        var (three, _) = Transition.Apply(two, new Msg.NewTab());
+        var (second, _) = Transition.Apply(three, new Msg.ActivateTabAt(1));
+
+        Assert.Equal("1 件", StateProjection.ProjectStatusBar(state).Summary);
+        Assert.Equal("タブ 3/3 | 1 件", StateProjection.ProjectStatusBar(three).Summary);
+        Assert.Equal("タブ 2/3 | 1 件", StateProjection.ProjectStatusBar(second).Summary);
+    }
 }

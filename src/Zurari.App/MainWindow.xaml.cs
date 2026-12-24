@@ -68,6 +68,12 @@ internal sealed partial class MainWindow : Window, IDisposable
     /// </remarks>
     private readonly StateProjection.RenderKeyValue?[] lastRendered = new StateProjection.RenderKeyValue?[2];
 
+    /// <summary>Each pane's horizontal scroll and column widths, moved in and out of the rows with it.</summary>
+    private readonly PaneLayouts paneLayouts = new(rowCount: 2);
+
+    /// <summary>Which pane each row showed when the mouse was last pressed in it.</summary>
+    private readonly RowPresses rowPresses = new(rowCount: 2);
+
     /// <summary>
     /// How many items <see cref="TrashPlaceRow"/> last saw in the recycle bin. Only
     /// <see cref="ResolveIcon"/>'s cache key, so emptying the bin re-asks the shell for its icon.
@@ -190,6 +196,7 @@ internal sealed partial class MainWindow : Window, IDisposable
             // Whatever pane has the focus at startup is the row that gets the keyboard, and Render
             // must not then see a "change" from a row it never knew about.
             lastFocusedRow = loop.State.FocusedPane;
+            lastFocusedTab = loop.State.ActiveTab;
             FocusRow(lastFocusedRow);
         };
         PaneSplitter.DragCompleted += (_, _) => SaveSplitRatio();
@@ -246,7 +253,10 @@ internal sealed partial class MainWindow : Window, IDisposable
     /// <summary>
     /// Subscribes to everything <paramref name="view"/> raises, with the row it sits in. Every
     /// handler turns that row into a pane at the moment of the event (<see cref="PaneInRow"/>), never
-    /// at wiring time: a swap moves panes between rows.
+    /// at wiring time: a swap or a tab switch changes the pane a row shows. What ends a mouse gesture
+    /// (release or move) is also dropped when the row no longer shows the pane the button went down
+    /// on (<see cref="PressStillApplies"/>): Ctrl+Tab between press and release must not click in the
+    /// tab arrived at.
     /// </summary>
     private void WirePane(PaneView view, int row)
     {
@@ -256,8 +266,20 @@ internal sealed partial class MainWindow : Window, IDisposable
         browser.EntryActivated += (_, e) => DispatchIn(row, e.ColumnIndex, at => new Msg.EnterDirectory(at, e.EntryIndex));
         browser.NavigateUpRequested += (_, e) => DispatchIn(row, e.ColumnIndex, at => new Msg.GoToParent(at));
         browser.EntryPointerPressed += (_, e) => OnEntryPointerPressed(row, e);
-        browser.EntryClicked += (_, e) => OnEntryClicked(row, e);
-        browser.EntryDragRequested += (s, e) => OnEntryDragRequested(row, s, e);
+        browser.EntryClicked += (_, e) =>
+        {
+            if (PressStillApplies(row))
+            {
+                OnEntryClicked(row, e);
+            }
+        };
+        browser.EntryDragRequested += (s, e) =>
+        {
+            if (PressStillApplies(row))
+            {
+                OnEntryDragRequested(row, s, e);
+            }
+        };
         browser.FileDropRequested += (_, e) =>
         {
             FocusPaneOf(row);
@@ -268,12 +290,28 @@ internal sealed partial class MainWindow : Window, IDisposable
         };
         browser.MarkRangeRequested += (_, e) =>
         {
+            if (!PressStillApplies(row))
+            {
+                return;
+            }
+
             FocusPaneOf(row);
             DispatchIn(row, e.ColumnIndex, at => new Msg.MarkRange(at, e.FromIndex, e.ToIndex, e.Additive));
         };
-        browser.RubberBandStarted += (_, e) => OnRubberBandStarted(row, e);
+        browser.RubberBandStarted += (_, e) =>
+        {
+            if (PressStillApplies(row))
+            {
+                OnRubberBandStarted(row, e);
+            }
+        };
         browser.SectionToggleRequested += (_, e) =>
         {
+            if (!PressStillApplies(row))
+            {
+                return;
+            }
+
             FocusPaneOf(row);
             DispatchIn(row, e.ColumnIndex, at => new Msg.ToggleSection(at, e.EntryIndex));
         };
@@ -290,12 +328,17 @@ internal sealed partial class MainWindow : Window, IDisposable
                 FocusPaneOf(row);
             }
         };
-        view.PreviewMouseDown += (_, _) => FocusPaneOf(row);
+        // Tunnels, so it runs before the column list sees the same press.
+        view.PreviewMouseDown += (_, _) =>
+        {
+            rowPresses.Press(row, PaneInRow(row));
+            FocusPaneOf(row);
+        };
 
         view.PreviewWidthChanged += OnPreviewWidthChanged;
         view.RetryRequested += (_, _) =>
         {
-            if (PaneInRow(row) is { } pane)
+            if (PressStillApplies(row) && PaneInRow(row) is { } pane)
             {
                 Dispatch(new Msg.RetryPreview(pane));
             }
@@ -303,8 +346,15 @@ internal sealed partial class MainWindow : Window, IDisposable
     }
 
     /// <summary>
+    /// Whether a gesture ending in <paramref name="row"/> still belongs to the pane it started on -
+    /// see <see cref="RowPresses"/>.
+    /// </summary>
+    private bool PressStillApplies(int row) => rowPresses.StillApplies(row, PaneInRow(row));
+
+    /// <summary>
     /// The pane shown in <paramref name="row"/> right now. By position at the moment of the event,
-    /// not captured at wiring time: a swap moves panes between rows. <c>null</c> for a row that has
+    /// not captured at wiring time: a swap or a tab switch changes it (a gesture that spans one is
+    /// dropped, see <see cref="PressStillApplies"/>). <c>null</c> for a row that has
     /// no pane (the bottom row while the split is closed): a late event from that collapsed view -
     /// the release watchdog finishing a press, a <c>DoDragDrop</c> return - is dropped by the callers
     /// rather than retargeted to whichever pane happens to be focused.
@@ -944,7 +994,9 @@ internal sealed partial class MainWindow : Window, IDisposable
 
         // Any key ends the notice: it replied to what came before. Sent ahead of the key's own message
         // so a key that raises a new notice still shows it; a lone modifier is not a key press yet.
-        if (loop.State.Notice is not null && !IsModifierOnly(EffectiveKey(e)))
+        // An auto-repeat that will be swallowed (a held Ctrl+T) is not a new key press: the notice its
+        // first press raised stays.
+        if (loop.State.Notice is not null && !IsModifierOnly(EffectiveKey(e)) && !IsSwallowedRepeat(e))
         {
             Dispatch(new Msg.DismissNotice());
         }
@@ -959,14 +1011,26 @@ internal sealed partial class MainWindow : Window, IDisposable
         // to it. Claimed only when the map has a message for it (i.e. while split), so a single pane
         // keeps WPF's behaviour. FocusPane also closes sort mode, so this runs ahead of the sort check.
         // Alt+T (the task panel) is taken here too, before WPF's own Alt handling can see it.
-        // Neither while the report window is open: every key stays there.
+        // So are the tab keys: WPF cycles focus on Ctrl+Tab and the column list takes PageUp/PageDown.
+        // None of these while the report window is open: every key stays there.
         if (loop.State.ReportView is null
             && !IsEditingText()
-            && KeyMap.ResolveNormal(EffectiveKey(e), Keyboard.Modifiers, loop.State)
-                is { } early and (Msg.FocusPane or Msg.ToggleTaskPanel))
+            && KeyMap.ResolveNormal(EffectiveKey(e), Keyboard.Modifiers, loop.State) is { } early
+            && KeyMap.IsTakenEarly(early))
         {
-            Dispatch(early);
             e.Handled = true;
+            if (e.IsRepeat && KeyMap.SwallowsRepeat(early))
+            {
+                return;
+            }
+
+            // A tab key ends sort mode even when it goes nowhere (one tab, a tab already at the end).
+            if (KeyMap.IsTabCommand(early) && loop.State.InputMode == Zurari.Core.InputMode.Sort)
+            {
+                Dispatch(new Msg.ExitSortMode());
+            }
+
+            Dispatch(early);
             return;
         }
 
@@ -996,6 +1060,11 @@ internal sealed partial class MainWindow : Window, IDisposable
                 break;
         }
     }
+
+    private bool IsSwallowedRepeat(KeyEventArgs e) =>
+        e.IsRepeat
+        && KeyMap.ResolveNormal(EffectiveKey(e), Keyboard.Modifiers, loop.State) is { } msg
+        && KeyMap.SwallowsRepeat(msg);
 
     private static bool IsModifierOnly(Key key) => key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift
         or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin or Key.System;
@@ -1052,6 +1121,13 @@ internal sealed partial class MainWindow : Window, IDisposable
         if (ColumnBrowser.InputTraceEnabled)
         {
             Trace.WriteLine(InputTrace.Resolution("key", normal?.ToString() ?? "(not a mode key)"));
+        }
+
+        // Tab keys are taken in OnWindowPreviewKeyDown. One that gets this far was left there on
+        // purpose - the report window is open - and must not switch tabs from behind it.
+        if (normal is { } tabMessage && KeyMap.IsTabCommand(tabMessage) && loop.State.ReportView is not null)
+        {
+            return;
         }
 
         if (normal is { } modeMessage)
@@ -1268,6 +1344,13 @@ internal sealed partial class MainWindow : Window, IDisposable
 
     private void Render(AppState state)
     {
+        // First of all: a pane leaving a row has its scroll position and column widths read off it
+        // before anything below hands the row another pane (a swap exchanges both rows).
+        paneLayouts.Follow(
+            state,
+            row => rows[row].ColumnBrowser.CaptureLayout(),
+            (row, layout) => rows[row].ColumnBrowser.ShowLayout(layout));
+
         ApplyLayout(state);
         foreach (var view in rows)
         {
@@ -1317,16 +1400,30 @@ internal sealed partial class MainWindow : Window, IDisposable
         RenderConflict(state);
 
         // Keyboard focus follows the focused pane. By row, not by pane id: a swap keeps the focused
-        // row, and the row already has the keyboard.
-        if (state.FocusedPane != lastFocusedRow)
+        // row, and the row already has the keyboard. Another tab is different even in the same row:
+        // what had the keyboard there (a list item of the tab just left) is gone, so the browser is
+        // focused again - unless a text box is open, which keeps it.
+        var tabChanged = state.ActiveTab != lastFocusedTab;
+        if (tabChanged || state.FocusedPane != lastFocusedRow)
         {
+            lastFocusedTab = state.ActiveTab;
             lastFocusedRow = state.FocusedPane;
-            FocusRow(lastFocusedRow);
+            if (!tabChanged)
+            {
+                FocusRow(lastFocusedRow);
+            }
+            else if (!IsEditingText())
+            {
+                Keyboard.Focus(rows[lastFocusedRow].ColumnBrowser);
+            }
         }
     }
 
     /// <summary>The row <see cref="Render"/> last moved keyboard focus to (the top row at startup).</summary>
     private int lastFocusedRow;
+
+    /// <summary>The tab <see cref="Render"/> last gave keyboard focus in (the first one at startup).</summary>
+    private TabId lastFocusedTab;
 
     /// <summary>
     /// Pushes the columns of the pane shown in <paramref name="row"/> into that row's browser, unless

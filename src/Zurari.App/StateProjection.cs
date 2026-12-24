@@ -29,8 +29,8 @@ internal static class StateProjection
     /// there can move the frame here.
     /// Add to it whenever <see cref="Project"/> starts reading something else.
     /// The guard that compares keys is kept per screen row, not per pane, so the key also names the
-    /// pane: a swap puts the other pane in the row, and that pane's untouched <c>Columns</c> array
-    /// must not look like "nothing changed".
+    /// pane: a swap or a tab switch puts another pane in the row, and that pane's untouched
+    /// <c>Columns</c> array must not look like "nothing changed".
     /// </remarks>
     public static RenderKeyValue RenderKey(AppState state, Pane pane)
     {
@@ -1047,14 +1047,84 @@ internal static class StateProjection
 
         if (state.Focused.FocusedColumnOrNull is not { } column)
         {
-            return new StatusBarVm(string.Empty, string.Empty, string.Empty);
+            return new StatusBarVm(string.Empty, string.Empty, TabPlace(state));
         }
 
+        var summary = Summarize(state, column);
         return new StatusBarVm(
             PathOf(state.Panes[^1]),
             HintsFor(state),
-            Summarize(state, column),
+            state.TabCount > 1 ? $"{TabPlace(state)} | {summary}" : summary,
             state.Panes.Length == 2 ? PathOf(state.Panes[0]) : null);
+    }
+
+    /// <summary><c>タブ 2/3</c>: the current tab's place among them; empty with one tab.</summary>
+    private static string TabPlace(AppState state) =>
+        state.TabCount > 1 ? $"タブ {state.ActiveTabIndex + 1}/{state.TabCount}" : string.Empty;
+
+    /// <summary>One tab as a tab bar would list it.</summary>
+    /// <param name="TabId">Which tab.</param>
+    /// <param name="Label">The focused pane's folder name, then the other pane's after <c>|</c> while split.</param>
+    /// <param name="Tooltip">Full path; while split, one line per pane, ▲ the top one and ▼ the bottom one.</param>
+    /// <param name="IsActive">The tab on screen.</param>
+    /// <param name="IsSplit">It has two panes.</param>
+    internal sealed record TabVm(TabId TabId, string Label, string Tooltip, bool IsActive, bool IsSplit);
+
+    /// <summary>Every tab in bar order. Pure - see <see cref="TabVm"/>.</summary>
+    public static IReadOnlyList<TabVm> ProjectTabs(AppState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        var tabs = new TabVm[state.TabCount];
+        var parked = 0;
+        for (var i = 0; i < tabs.Length; i++)
+        {
+            var isActive = i == state.ActiveTabIndex;
+
+            // The tab on screen is not among OtherTabs: its panes are the state's own.
+            var tab = isActive
+                ? new Workspace(state.ActiveTab, state.Panes, state.FocusedPane) { PendingJumps = state.LiveJumps }
+                : state.OtherTabs[parked++];
+            tabs[i] = ProjectTab(tab, isActive);
+        }
+
+        return tabs;
+    }
+
+    private static TabVm ProjectTab(Workspace tab, bool isActive)
+    {
+        if (tab.Panes.Length != 2)
+        {
+            var (name, path) = TabFolder(tab, 0);
+            return new TabVm(tab.Id, name, path, isActive, IsSplit: false);
+        }
+
+        var top = TabFolder(tab, 0);
+        var bottom = TabFolder(tab, 1);
+        var label = tab.FocusedPane == 0 ? $"{top.Name} | {bottom.Name}" : $"{bottom.Name} | {top.Name}";
+        return new TabVm(tab.Id, label, $"▲ {top.Path}\n▼ {bottom.Path}", isActive, IsSplit: true);
+    }
+
+    /// <summary>
+    /// The folder pane <paramref name="index"/> of <paramref name="tab"/> stands for: its focused
+    /// column's - or, while it is owed a jump, where that leads, not the drive list shown meanwhile.
+    /// </summary>
+    private static (string Name, string Path) TabFolder(Workspace tab, int index)
+    {
+        if (!tab.PendingJumps.IsEmpty && tab.PendingJumps[index] is { } jump)
+        {
+            return (LastPathSegment(jump.Folder), jump.Folder);
+        }
+
+        return tab.Panes[index].FocusedColumnOrNull?.Location switch
+        {
+            null => (string.Empty, string.Empty),
+            Location.Drives => (ComputerLabel, ComputerLabel),
+            Location.RecycleBin => (RecycleBinLabel, RecycleBinLabel),
+            var other => other.FilesystemPath is { } path
+                ? (LastPathSegment(path), path)
+                : (string.Empty, string.Empty),
+        };
     }
 
     private static string PathOf(Pane pane) => pane.FocusedColumnOrNull is { } column ? PathBarText(column) : string.Empty;
@@ -1062,6 +1132,9 @@ internal static class StateProjection
     private const string DrivesLabel = "ドライブ";
 
     private const string RecycleBinLabel = "ゴミ箱";
+
+    /// <summary>What a tab showing the drive list is called.</summary>
+    private const string ComputerLabel = "PC";
 
     /// <summary>
     /// The full path of what the cursor is on - the way a Finder path bar shows the selected item,

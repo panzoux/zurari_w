@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -55,6 +56,12 @@ public sealed class ColumnBrowser : Control
 
     private ScrollViewer? horizontalScroll;
 
+    /// <summary>
+    /// The horizontal offset <see cref="ShowLayout"/> asked for and the scroll viewer has not taken
+    /// yet, or <c>null</c>. While set, it - not the scroll viewer's - is the current offset.
+    /// </summary>
+    private double? pendingOffset;
+
     static ColumnBrowser()
     {
         DefaultStyleKeyProperty.OverrideMetadata(
@@ -66,6 +73,53 @@ public sealed class ColumnBrowser : Control
     {
         get => (IReadOnlyList<ColumnVm>?)GetValue(ColumnsProperty);
         set => SetValue(ColumnsProperty, value);
+    }
+
+    private double CurrentOffset => pendingOffset ?? horizontalScroll?.HorizontalOffset ?? 0;
+
+    /// <summary>
+    /// Where the columns sit horizontally and how wide they are, as of now - including a layout just
+    /// given to <see cref="ShowLayout"/> that the screen has not caught up with.
+    /// </summary>
+    public ColumnBrowserLayout CaptureLayout() => new(CurrentOffset, [.. columnWidths]);
+
+    /// <summary>
+    /// The browser is about to show something else (another pane or tab): take its widths and
+    /// horizontal offset from <paramref name="layout"/>, and bring every column's cursor row into view
+    /// again even where the row number is the same as before. Call it before assigning
+    /// <see cref="Columns"/>. The offset still gives way to keeping the focused column on screen.
+    /// </summary>
+    public void ShowLayout(ColumnBrowserLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+
+        columnWidths.Clear();
+        if (!layout.Widths.IsDefault)
+        {
+            columnWidths.AddRange(layout.Widths);
+        }
+
+        pendingOffset = layout.HorizontalOffset;
+
+        if (columnsPanel is null)
+        {
+            return;
+        }
+
+        var children = columnsPanel.Children;
+        while (columnWidths.Count < children.Count)
+        {
+            columnWidths.Add(DefaultColumnWidth);
+        }
+
+        for (var i = 0; i < children.Count; i++)
+        {
+            var view = (ColumnView)children[i];
+            view.Width = columnWidths[i];
+            view.ForgetSyncedCursor();
+        }
+
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(ApplyHorizontalScroll));
     }
 
     /// <summary>Raised after a column-width drag completes, so the host can persist widths.</summary>
@@ -211,7 +265,7 @@ public sealed class ColumnBrowser : Control
             return;
         }
 
-        columnsPanel.MinWidth = horizontalScroll.HorizontalOffset + horizontalScroll.ViewportWidth;
+        columnsPanel.MinWidth = CurrentOffset + horizontalScroll.ViewportWidth;
     }
 
     /// <summary>
@@ -243,23 +297,34 @@ public sealed class ColumnBrowser : Control
         var columns = Columns;
         var focusedIndex = FindFocusedColumnIndex(columns);
         var viewport = horizontalScroll.ViewportWidth;
-        if (focusedIndex < 0 || viewport <= 0)
+
+        // No focused column (an unfocused pane) leaves the offset alone, except to put a saved one back.
+        if (viewport <= 0 || (focusedIndex < 0 && pendingOffset is null))
         {
             return;
         }
 
-        var offset = horizontalScroll.HorizontalOffset;
+        var offset = CurrentOffset;
+        if (focusedIndex >= 0)
+        {
+            // Right, far enough to reveal the child column beside the cursor - or the focused column
+            // itself, when the cursor is on something that opens no column.
+            var revealIndex = Math.Min(focusedIndex + 1, columns!.Count - 1);
+            offset = Math.Max(offset, RightEdge(revealIndex) - viewport);
 
-        // Right, far enough to reveal the child column beside the cursor - or the focused column
-        // itself, when the cursor is on something that opens no column.
-        var revealIndex = Math.Min(focusedIndex + 1, columns!.Count - 1);
-        offset = Math.Max(offset, RightEdge(revealIndex) - viewport);
-
-        // Left, but never further than the focused column's own left edge.
-        offset = Math.Max(0, Math.Min(offset, RightEdge(focusedIndex) - columnWidths[focusedIndex]));
+            // Left, but never further than the focused column's own left edge.
+            offset = Math.Max(0, Math.Min(offset, RightEdge(focusedIndex) - columnWidths[focusedIndex]));
+        }
 
         columnsPanel.MinWidth = offset + viewport;
         horizontalScroll.ScrollToHorizontalOffset(offset);
+
+        if (pendingOffset is not null)
+        {
+            // The scroll viewer takes the offset during layout; only then is its own the current one.
+            horizontalScroll.UpdateLayout();
+            pendingOffset = null;
+        }
     }
 
     /// <summary>Right edge of one column inside the panel, from the widths this control assigned.</summary>
