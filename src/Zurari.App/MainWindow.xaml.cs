@@ -959,7 +959,9 @@ internal sealed partial class MainWindow : Window, IDisposable
         // to it. Claimed only when the map has a message for it (i.e. while split), so a single pane
         // keeps WPF's behaviour. FocusPane also closes sort mode, so this runs ahead of the sort check.
         // Alt+T (the task panel) is taken here too, before WPF's own Alt handling can see it.
-        if (!IsEditingText()
+        // Neither while the report window is open: every key stays there.
+        if (loop.State.ReportView is null
+            && !IsEditingText()
             && KeyMap.ResolveNormal(EffectiveKey(e), Keyboard.Modifiers, loop.State)
                 is { } early and (Msg.FocusPane or Msg.ToggleTaskPanel))
         {

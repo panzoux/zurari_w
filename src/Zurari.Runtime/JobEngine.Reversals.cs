@@ -235,6 +235,8 @@ public sealed partial class JobEngine
         {
             foreach (var file in madeFiles)
             {
+                // A finished file carries the source's attributes, and a read-only one cannot be deleted.
+                TryClearReadOnly(file);
                 TryDeleteIncompleteFile(file);
             }
 
@@ -252,19 +254,7 @@ public sealed partial class JobEngine
     {
         foreach (var (from, _) in transfer.Files)
         {
-            try
-            {
-                var attributes = File.GetAttributes(from);
-                if ((attributes & FileAttributes.ReadOnly) != 0)
-                {
-                    File.SetAttributes(from, attributes & ~FileAttributes.ReadOnly);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // Deleting it below fails too, and that is what counts.
-            }
-
+            TryClearReadOnly(from);
             TryDeleteIncompleteFile(from);
         }
 
@@ -274,6 +264,22 @@ public sealed partial class JobEngine
         }
 
         return !Path.Exists(transfer.Directories.Count > 0 ? transfer.Directories[0].From : transfer.Files[0].From);
+    }
+
+    private static void TryClearReadOnly(string path)
+    {
+        try
+        {
+            var attributes = File.GetAttributes(path);
+            if ((attributes & FileAttributes.ReadOnly) != 0)
+            {
+                File.SetAttributes(path, attributes & ~FileAttributes.ReadOnly);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Deleting it afterwards fails too, and that is what counts.
+        }
     }
 
     private static void TryDeleteEmptyDirectory(string path)

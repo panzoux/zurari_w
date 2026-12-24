@@ -234,6 +234,27 @@ public sealed class ReversalRuntimeTests : IDisposable
         Assert.True(File.Exists(held));
     }
 
+    /// <summary>
+    /// The first file is finished, read-only attribute and all, before the second one fails. Only
+    /// Windows refuses to delete a read-only file, so elsewhere this passes without the clearing.
+    /// </summary>
+    [Fact]
+    public void A_copy_that_fails_part_way_takes_away_the_read_only_files_it_made()
+    {
+        var readOnly = Make(@"a\dir\1.txt");
+        File.SetAttributes(readOnly, FileAttributes.ReadOnly);
+        var held = Make(@"a\dir\2.txt");
+        Directory.CreateDirectory(At("b"));
+        using (new FileStream(held, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var (report, _) = Run(Plan(OperationKind.Copy, false, new Reversal.CopyAgain(At(@"a\dir"), At(@"b\dir"))));
+            Assert.Equal(OperationOutcome.Failed, Assert.Single(report!.Records).Outcome);
+        }
+
+        File.SetAttributes(readOnly, FileAttributes.Normal);
+        Assert.False(Directory.Exists(At(@"b\dir")));
+    }
+
     [Fact]
     public void Cancelled_before_the_first_row_nothing_moves_and_there_is_no_report()
     {

@@ -158,7 +158,7 @@ public class RenameTests
         var state = Editing(out _);
         var (asked, _) = Transition.Apply(state, new Msg.RenameSubmitted("taken.txt"));
 
-        var (next, _) = Transition.Apply(asked, new Msg.RenameFailed("taken.txt は既にあります"));
+        var (next, _) = Transition.Apply(asked, new Msg.RenameFailed(Col(0), Here, "notes.txt", "taken.txt は既にあります"));
 
         Assert.NotNull(next.Rename);
         Assert.Equal("taken.txt は既にあります", next.Rename!.Error);
@@ -170,7 +170,7 @@ public class RenameTests
     {
         var state = Editing(out _);
         var (asked, _) = Transition.Apply(state, new Msg.RenameSubmitted("taken.txt"));
-        var (failed, _) = Transition.Apply(asked, new Msg.RenameFailed("taken.txt は既にあります"));
+        var (failed, _) = Transition.Apply(asked, new Msg.RenameFailed(Col(0), Here, "notes.txt", "taken.txt は既にあります"));
 
         var (retry, effects) = Transition.Apply(failed, new Msg.RenameSubmitted("free.txt"));
 
@@ -184,7 +184,7 @@ public class RenameTests
         var state = Editing(out _);
         var (asked, _) = Transition.Apply(state, new Msg.RenameSubmitted("readme.txt"));
 
-        var (done, effects) = Transition.Apply(asked, new Msg.RenameCompleted(Col(0), Here, "readme.txt"));
+        var (done, effects) = Transition.Apply(asked, new Msg.RenameCompleted(Col(0), Here, "notes.txt", "readme.txt"));
 
         Assert.Null(done.Rename);
         Assert.Equal(new Reveal("readme.txt", Col(0), Here), done.RevealTarget);
@@ -194,6 +194,62 @@ public class RenameTests
             done, new Msg.DirectoryLoaded(Col(0), Here, [new Entry("readme.txt", EntryKind.File)]));
 
         Assert.Equal("readme.txt", loaded.Focused.Columns[0].Entries[loaded.Focused.Columns[0].Cursor].Name);
+    }
+
+    /// <summary>Submits a rename of a.txt, gives it up, and opens the editor on b.txt.</summary>
+    private static AppState EditingAnotherRow()
+    {
+        var state = With(Here, 0, new Entry("a.txt", EntryKind.File), new Entry("b.txt", EntryKind.File));
+        Msg[] msgs =
+        [
+            new Msg.RenameRequested(Col(0)),
+            new Msg.RenameSubmitted("z.txt"),
+            new Msg.RenameCancelled(),
+            new Msg.CursorTo(Col(0), 1),
+            new Msg.RenameRequested(Col(0)),
+        ];
+        foreach (var msg in msgs)
+        {
+            state = Transition.Apply(state, msg).State;
+        }
+
+        Assert.Equal("b.txt", state.Rename!.EntryName);
+        return state;
+    }
+
+    [Fact]
+    public void A_late_success_leaves_another_rows_editor_open_and_only_reads_again()
+    {
+        var state = EditingAnotherRow();
+
+        var (done, effects) = Transition.Apply(state, new Msg.RenameCompleted(Col(0), Here, "a.txt", "z.txt"));
+
+        Assert.Equal(state.Rename, done.Rename);
+        Assert.Null(done.RevealTarget);
+        Assert.Single(TestEffects.Of<Effect.ReadDirectory>(effects));
+    }
+
+    [Fact]
+    public void A_late_refusal_is_a_notice_and_not_the_other_editors_error()
+    {
+        var state = EditingAnotherRow();
+
+        var (next, _) = Transition.Apply(state, new Msg.RenameFailed(Col(0), Here, "a.txt", "z.txt は既にあります"));
+
+        Assert.Equal(state.Rename, next.Rename);
+        Assert.Equal("z.txt は既にあります", next.Notice);
+    }
+
+    [Fact]
+    public void A_refusal_after_the_editor_was_given_up_is_a_notice()
+    {
+        var state = Editing(out _);
+        var (cancelled, _) = Transition.Apply(state, new Msg.RenameCancelled());
+
+        var (next, _) = Transition.Apply(cancelled, new Msg.RenameFailed(Col(0), Here, "notes.txt", "使用中です"));
+
+        Assert.Null(next.Rename);
+        Assert.Equal("使用中です", next.Notice);
     }
 
     [Fact]

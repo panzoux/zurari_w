@@ -186,8 +186,10 @@ public class TransitionProperties
         GenColumnRef.Select(r => (Msg)new Msg.RenameRequested(r)),
         Gen.Const<Msg>(new Msg.RenameCancelled()),
         Gen.OneOfConst("a", "", "bad:name").Select(n => (Msg)new Msg.RenameSubmitted(n)),
-        Gen.Select(GenColumnRef, GenLocation).Select(t => (Msg)new Msg.RenameCompleted(t.Item1, t.Item2, "renamed")),
-        Gen.Const<Msg>(new Msg.RenameFailed("nope")),
+        Gen.Select(GenColumnRef, GenLocation, Gen.OneOfConst("a", "b"))
+            .Select(t => (Msg)new Msg.RenameCompleted(t.Item1, t.Item2, t.Item3, "renamed")),
+        Gen.Select(GenColumnRef, GenLocation, Gen.OneOfConst("a", "b"))
+            .Select(t => (Msg)new Msg.RenameFailed(t.Item1, t.Item2, t.Item3, "nope")),
         Gen.Select(GenColumnRef, GenLocation).Select(t => (Msg)new Msg.FolderCreated(t.Item1, t.Item2, "new")),
         Gen.Select(
                 GenPaneId,

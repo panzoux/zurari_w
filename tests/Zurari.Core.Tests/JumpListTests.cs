@@ -358,6 +358,19 @@ public class JumpListTests
     }
 
     [Fact]
+    public void A_jump_before_the_drive_list_has_loaded_still_lands_the_drive_cursor()
+    {
+        var state = Apply(AppState.Initial, new Msg.Refresh());
+        var id = state.Focused.Id;
+        state = Apply(state, new Msg.JumpResolved(id, @"C:\", null));
+
+        var drives = Drives();
+        state = Apply(state, new Msg.DirectoryLoaded(new ColumnRef(id, 0), Location.Drives.Instance, drives.AllEntries));
+
+        Assert.Equal(@"C:\", state.Focused.Columns[0].CursorName);
+    }
+
+    [Fact]
     public void A_file_puts_the_cursor_on_it()
     {
         var (state, _) = Transition.Apply(InUsers(), new Msg.JumpResolved(new PaneId(0), @"C:\Users", "Public"));

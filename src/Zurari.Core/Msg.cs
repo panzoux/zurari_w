@@ -484,14 +484,18 @@ public abstract record Msg
     /// </summary>
     public sealed record RenameSubmitted(string NewName) : Msg;
 
-    /// <summary>The rename happened. Closes the editor and puts the cursor on the new name.</summary>
-    public sealed record RenameCompleted(ColumnRef At, Location Location, string NewName) : Msg;
+    /// <summary>
+    /// The rename happened. Closes the editor that asked for it and puts the cursor on the new name.
+    /// If another row's editor is open by now, the folder is only read again.
+    /// </summary>
+    public sealed record RenameCompleted(ColumnRef At, Location Location, string OldName, string NewName) : Msg;
 
     /// <summary>
     /// The rename was refused - a name already taken, a file in use, a permission. The editor stays
-    /// open with the text that needs fixing.
+    /// open with the text that needs fixing. If that editor is no longer the open one, the reason
+    /// becomes <see cref="AppState.Notice"/>.
     /// </summary>
-    public sealed record RenameFailed(string Error) : Msg;
+    public sealed record RenameFailed(ColumnRef At, Location Location, string OldName, string Error) : Msg;
 
     /// <summary>Make a new folder in the focused column's location.</summary>
     public sealed record CreateFolderRequested(ColumnRef At) : Msg;

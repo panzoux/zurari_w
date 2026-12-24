@@ -861,7 +861,7 @@ public class SplitTests
         var state = SplitWith(shown, shown);
         var mine = new ColumnRef(new PaneId(0), 0);
         var theirs = new ColumnRef(new PaneId(1), 0);
-        var (renamed, _) = Transition.Apply(state, new Msg.RenameCompleted(mine, dir, "new"));
+        var (renamed, _) = Transition.Apply(state, new Msg.RenameCompleted(mine, dir, "old", "new"));
 
         var listing = ImmutableArray.Create(new Entry("a", EntryKind.File), new Entry("new", EntryKind.File));
         var (otherFirst, _) = Transition.Apply(renamed, new Msg.DirectoryLoaded(theirs, dir, listing));
@@ -894,7 +894,7 @@ public class SplitTests
         var state = SplitWith(shown, shown);
         var bottom = new ColumnRef(new PaneId(1), 0);
         var top = new ColumnRef(new PaneId(0), 0);
-        var (renamed, _) = Transition.Apply(state, new Msg.RenameCompleted(bottom, dir, "new"));
+        var (renamed, _) = Transition.Apply(state, new Msg.RenameCompleted(bottom, dir, "old", "new"));
         var (closed, _) = Transition.Apply(renamed, new Msg.ToggleSplit());
         Assert.Single(closed.Panes);
         Assert.Equal(new PaneId(0), closed.Panes[0].Id);
@@ -996,7 +996,7 @@ public class SplitTests
         var other = new Location.RealDirectory(@"C:\y");
         var at = new ColumnRef(new PaneId(0), 0);
         var shown = new Column(dir, [new Entry("old", EntryKind.File)], Cursor: 0, Load: LoadState.Loaded);
-        var (renamed, _) = Transition.Apply(AppState.SinglePane([shown]), new Msg.RenameCompleted(at, dir, "new"));
+        var (renamed, _) = Transition.Apply(AppState.SinglePane([shown]), new Msg.RenameCompleted(at, dir, "old", "new"));
         var moved = renamed.WithColumn(
             at, new Column(other, [new Entry("a", EntryKind.File)], Cursor: 0, Load: LoadState.Loaded));
 
@@ -1013,7 +1013,7 @@ public class SplitTests
         var dir = new Location.RealDirectory(@"C:\x");
         var at = new ColumnRef(new PaneId(0), 0);
         var shown = new Column(dir, [new Entry("old", EntryKind.File)], Cursor: 0, Load: LoadState.Loaded);
-        var (renamed, _) = Transition.Apply(AppState.SinglePane([shown]), new Msg.RenameCompleted(at, dir, "new"));
+        var (renamed, _) = Transition.Apply(AppState.SinglePane([shown]), new Msg.RenameCompleted(at, dir, "old", "new"));
         Assert.NotNull(renamed.RevealTarget);
 
         var (failed, _) = Transition.Apply(renamed, new Msg.DirectoryLoadFailed(at, dir, "denied"));
@@ -1028,12 +1028,12 @@ public class SplitTests
         var shown = new Column(dir, [new Entry("old", EntryKind.File)], Cursor: 0, Load: LoadState.Loaded);
         var state = SplitWith(shown, shown);
 
-        var (bottomReveal, _) = Transition.Apply(state, new Msg.RenameCompleted(new ColumnRef(new PaneId(1), 0), dir, "new"));
+        var (bottomReveal, _) = Transition.Apply(state, new Msg.RenameCompleted(new ColumnRef(new PaneId(1), 0), dir, "old", "new"));
         var (closedKeepingTop, _) = Transition.Apply(bottomReveal, new Msg.ToggleSplit());
         Assert.Null(closedKeepingTop.RevealTarget);
         Assert.Empty(closedKeepingTop.CheckInvariants());
 
-        var (topReveal, _) = Transition.Apply(state, new Msg.RenameCompleted(new ColumnRef(new PaneId(0), 0), dir, "new"));
+        var (topReveal, _) = Transition.Apply(state, new Msg.RenameCompleted(new ColumnRef(new PaneId(0), 0), dir, "old", "new"));
         var (stillThere, _) = Transition.Apply(topReveal, new Msg.ToggleSplit());
         Assert.NotNull(stillThere.RevealTarget);
     }
@@ -1062,7 +1062,7 @@ public class SplitTests
         var state = SplitWith(shown, shown);
         var mine = new ColumnRef(new PaneId(0), 0);
 
-        var (next, effects) = Transition.Apply(state, new Msg.RenameCompleted(mine, dir, "new"));
+        var (next, effects) = Transition.Apply(state, new Msg.RenameCompleted(mine, dir, "old", "new"));
 
         var reads = TestEffects.Of<Effect.ReadDirectory>(effects);
         Assert.Equal(2, reads.Count);

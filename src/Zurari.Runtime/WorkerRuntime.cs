@@ -802,7 +802,7 @@ public sealed class WorkerRuntime : IDisposable
     {
         if (effect.Location.FilesystemPath is not { } parent)
         {
-            _post(new Msg.RenameFailed("ここでは名前を変えられません"));
+            _post(new Msg.RenameFailed(effect.At, effect.Location, effect.OldName, "ここでは名前を変えられません"));
             return;
         }
 
@@ -815,7 +815,7 @@ public sealed class WorkerRuntime : IDisposable
             var sameEntry = string.Equals(source, destination, StringComparison.OrdinalIgnoreCase);
             if (!sameEntry && (File.Exists(destination) || Directory.Exists(destination)))
             {
-                _post(new Msg.RenameFailed($"{effect.NewName} は既にあります"));
+                _post(new Msg.RenameFailed(effect.At, effect.Location, effect.OldName, $"{effect.NewName} は既にあります"));
                 return;
             }
 
@@ -829,12 +829,12 @@ public sealed class WorkerRuntime : IDisposable
             }
             else
             {
-                _post(new Msg.RenameFailed($"{effect.OldName} が見つかりません"));
+                _post(new Msg.RenameFailed(effect.At, effect.Location, effect.OldName, $"{effect.OldName} が見つかりません"));
                 return;
             }
 
             ReportOne(OperationKind.Rename, new OperationRecord(source, destination, OperationOutcome.Ok));
-            _post(new Msg.RenameCompleted(effect.At, effect.Location, effect.NewName));
+            _post(new Msg.RenameCompleted(effect.At, effect.Location, effect.OldName, effect.NewName));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -842,7 +842,7 @@ public sealed class WorkerRuntime : IDisposable
                 OperationKind.Rename,
                 new OperationRecord(
                     Path.Combine(parent, effect.OldName), Path.Combine(parent, effect.NewName), OperationOutcome.Failed, ex.Message));
-            _post(new Msg.RenameFailed(ex.Message));
+            _post(new Msg.RenameFailed(effect.At, effect.Location, effect.OldName, ex.Message));
         }
     }
 

@@ -361,6 +361,12 @@ public static partial class Transition
                 if (i == 0)
                 {
                     // The drive list stays; an unknown root (a share) just leaves its cursor alone.
+                    // One not listed yet gets its cursor when the listing arrives.
+                    if (kept.Entries.IsEmpty)
+                    {
+                        state = state.RememberCursor(location, next);
+                    }
+
                     columns.Add(kept);
                     continue;
                 }

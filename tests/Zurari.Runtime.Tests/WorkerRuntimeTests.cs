@@ -322,6 +322,7 @@ public class WorkerRuntimeTests
             runtime.Submit(new Effect.RenameEntry(Col(0), new Location.RealDirectory(dir), "before.txt", "after.txt"));
             var done = Assert.IsType<Msg.RenameCompleted>(WaitForMsg(queue, TimeSpan.FromSeconds(10)));
 
+            Assert.Equal("before.txt", done.OldName);
             Assert.Equal("after.txt", done.NewName);
             Assert.False(File.Exists(Path.Combine(dir, "before.txt")));
             Assert.True(File.Exists(Path.Combine(dir, "after.txt")));

@@ -249,10 +249,8 @@ public static partial class Transition
             Msg.RenameRequested m => (BeginRename(state, m.At), NoEffects),
             Msg.RenameCancelled => (state with { Rename = null }, NoEffects),
             Msg.RenameSubmitted m => SubmitRename(state, m.NewName),
-            Msg.RenameCompleted m => RenameCompleted(state, m.At, m.Location, m.NewName),
-            Msg.RenameFailed m => (
-                state.Rename is { } editing ? state with { Rename = editing with { Error = m.Error } } : state,
-                NoEffects),
+            Msg.RenameCompleted m => RenameCompleted(state, m.At, m.Location, m.OldName, m.NewName),
+            Msg.RenameFailed m => (RenameFailed(state, m.At, m.Location, m.OldName, m.Error), NoEffects),
             Msg.CreateFolderRequested m => CreateFolder(state, m.At),
             Msg.CreateFolderAtCursor m => CreateFolderAtCursor(state, m.At),
             Msg.FolderCreated m => RereadColumn(state, m.At, m.Location, reveal: m.Name),
@@ -570,11 +568,27 @@ public static partial class Transition
             new Effect[] { new Effect.RenameEntry(editing.At, column.Location, editing.EntryName, trimmed) });
     }
 
+    /// <summary>
+    /// Whether <paramref name="editing"/> is the editor a rename answer belongs to. The answer can
+    /// come after that editor was given up and another one opened.
+    /// </summary>
+    private static bool Answers(RenameState editing, ColumnRef at, Location location, string oldName) =>
+        editing.At == at
+        && editing.Location == location
+        && string.Equals(editing.EntryName, oldName, StringComparison.Ordinal);
+
+    private static AppState RenameFailed(AppState state, ColumnRef at, Location location, string oldName, string error) =>
+        state.Rename is { } editing && Answers(editing, at, location, oldName)
+            ? state with { Rename = editing with { Error = error } }
+            : state with { Notice = error };
+
     private static (AppState, IReadOnlyList<Effect>) RenameCompleted(
-        AppState state, ColumnRef at, Location location, string newName)
+        AppState state, ColumnRef at, Location location, string oldName, string newName)
     {
-        var closed = state with { Rename = null };
-        var (renamed, first) = RereadColumn(closed, at, location, reveal: newName);
+        // Another row's editor stays open, and the cursor stays where it is under it.
+        var other = state.Rename is { } editing && !Answers(editing, at, location, oldName);
+        var closed = other ? state : state with { Rename = null };
+        var (renamed, first) = RereadColumn(closed, at, location, reveal: other ? null : newName);
 
         // The same folder shown anywhere else is stale too; do not leave it to the file watcher.
         var (all, others) = RereadWhere(renamed, (r, c) => r != at && c.Location == location);
