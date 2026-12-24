@@ -14,6 +14,7 @@ public static partial class Transition
             {
                 Panes = [kept],
                 FocusedPane = 0,
+                LiveJumps = state.LiveJumps.IsEmpty ? state.LiveJumps : [state.LiveJumps[state.FocusedPane]],
                 Rename = null,
                 InputMode = InputMode.Normal,
                 RevealTarget = state.RevealTarget is { At: { } revealAt } && revealAt.Pane == dropped.Id
@@ -43,7 +44,12 @@ public static partial class Transition
         var shell = new Pane(id, [], 0) { View = view };
         var (columns, reads) = CopyColumns(state.Focused, state.Focused.FocusedColumn + 1, shell, view);
         var pane = shell with { Columns = columns, FocusedColumn = columns.Length - 1 };
-        var next = state with { Panes = state.Panes.Add(pane), NextPaneId = state.NextPaneId + 1 };
+        var next = state with
+        {
+            Panes = state.Panes.Add(pane),
+            LiveJumps = state.LiveJumps.IsEmpty ? state.LiveJumps : state.LiveJumps.Add(null),
+            NextPaneId = state.NextPaneId + 1,
+        };
         reads.Add(PaneViews(next));
         return (next, reads);
     }
@@ -93,7 +99,13 @@ public static partial class Transition
             return (state, NoEffects);
         }
 
-        var swapped = state with { Panes = [state.Panes[1], state.Panes[0]], Rename = null, InputMode = InputMode.Normal };
+        var swapped = state with
+        {
+            Panes = [state.Panes[1], state.Panes[0]],
+            LiveJumps = state.LiveJumps.IsEmpty ? state.LiveJumps : [state.LiveJumps[1], state.LiveJumps[0]],
+            Rename = null,
+            InputMode = InputMode.Normal,
+        };
         return (swapped, [PaneViews(swapped)]);
     }
 

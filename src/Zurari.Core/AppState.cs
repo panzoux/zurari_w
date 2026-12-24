@@ -837,6 +837,36 @@ public sealed record AppState
     /// <summary>The pane that has keyboard focus.</summary>
     public Pane Focused => Panes[FocusedPane];
 
+    /// <summary>The tab on screen: the one <see cref="Panes"/> and <see cref="FocusedPane"/> belong to.</summary>
+    public TabId ActiveTab { get; init; }
+
+    /// <summary>The other tabs, in bar order with the live one left out.</summary>
+    public ImmutableArray<Workspace> OtherTabs { get; init; } = [];
+
+    /// <summary>The live tab's place in bar order.</summary>
+    public int ActiveTabIndex { get; init; }
+
+    /// <summary>The <see cref="TabId"/> the next tab created gets.</summary>
+    public int NextTabId { get; init; } = 1;
+
+    /// <summary>The live tab's <see cref="Workspace.PendingJumps"/>.</summary>
+    public ImmutableArray<PendingJump?> LiveJumps { get; init; } = [];
+
+    /// <summary>Closed tabs, newest first, at most <see cref="MaxClosedTabs"/>; folders only, no listings.</summary>
+    public ImmutableArray<Workspace> ClosedTabs { get; init; } = [];
+
+    /// <summary>The tab bar is hidden.</summary>
+    public bool TabBarHidden { get; init; }
+
+    /// <summary>How many tabs are open.</summary>
+    public int TabCount => OtherTabs.Length + 1;
+
+    /// <summary>How many tabs can be open.</summary>
+    public const int MaxTabs = 20;
+
+    /// <summary>How many closed tabs are kept.</summary>
+    public const int MaxClosedTabs = 10;
+
     /// <summary>Index into <see cref="Panes"/> of <paramref name="id"/>, or -1 when no such pane exists.</summary>
     public int IndexOfPane(PaneId id)
     {
@@ -1185,6 +1215,8 @@ public sealed record AppState
             CheckColumns(pane, $"Panes[{p}].", violations);
         }
 
+        CheckTabs(seenPanes, violations);
+
         if (Rename is not null && IndexOfPane(Rename.At.Pane) < 0)
         {
             violations.Add($"Rename names {Rename.At.Pane}, which is not a live pane.");
@@ -1197,27 +1229,7 @@ public sealed record AppState
 
         CheckJumpLists(violations);
 
-        // One remembered set of collapsed sections, shown by every drive list (see Transition.Collapse).
-        ImmutableHashSet<string>? driveGroups = null;
-        for (var p = 0; p < Panes.Length; p++)
-        {
-            foreach (var column in Panes[p].Columns)
-            {
-                if (column.Location is not Location.Drives)
-                {
-                    continue;
-                }
-
-                if (driveGroups is null)
-                {
-                    driveGroups = column.CollapsedGroups;
-                }
-                else if (!driveGroups.SetEquals(column.CollapsedGroups))
-                {
-                    violations.Add($"Panes[{p}] holds a drive list whose CollapsedGroups differs from another drive list's.");
-                }
-            }
-        }
+        CheckDriveLists(violations);
 
         if (CursorMemory.Length > MaxRememberedCursors)
         {
@@ -1250,6 +1262,146 @@ public sealed record AppState
         }
 
         return violations;
+    }
+
+    /// <summary>Window-level tabs (7f). <paramref name="seenPanes"/> holds the live panes' ids.</summary>
+    private void CheckTabs(HashSet<PaneId> seenPanes, List<string> violations)
+    {
+        if (ActiveTabIndex < 0 || ActiveTabIndex > OtherTabs.Length)
+        {
+            violations.Add($"ActiveTabIndex {ActiveTabIndex} is out of range [0, {OtherTabs.Length}].");
+        }
+
+        if (TabCount > MaxTabs)
+        {
+            violations.Add($"There are {TabCount} tabs, over the cap of {MaxTabs}.");
+        }
+
+        if (ClosedTabs.Length > MaxClosedTabs)
+        {
+            violations.Add($"ClosedTabs holds {ClosedTabs.Length} tabs, over the cap of {MaxClosedTabs}.");
+        }
+
+        if (!LiveJumps.IsEmpty && LiveJumps.Length != Panes.Length)
+        {
+            violations.Add($"LiveJumps holds {LiveJumps.Length} jumps for {Panes.Length} panes.");
+        }
+
+        var seenTabs = new HashSet<TabId>();
+        CheckTabId(ActiveTab, "ActiveTab", seenTabs, violations);
+        CheckWorkspaces(OtherTabs, "OtherTabs", seenTabs, seenPanes, violations);
+        CheckWorkspaces(ClosedTabs, "ClosedTabs", seenTabs, seenPanes, violations);
+    }
+
+    private void CheckTabId(TabId id, string where, HashSet<TabId> seenTabs, List<string> violations)
+    {
+        if (!seenTabs.Add(id))
+        {
+            violations.Add($"{where} repeats {id}.");
+        }
+
+        if (id.Value < 0 || id.Value >= NextTabId)
+        {
+            violations.Add($"{where} id {id.Value} is not in [0, NextTabId {NextTabId}).");
+        }
+    }
+
+    private void CheckWorkspaces(
+        ImmutableArray<Workspace> tabs,
+        string name,
+        HashSet<TabId> seenTabs,
+        HashSet<PaneId> seenPanes,
+        List<string> violations)
+    {
+        for (var t = 0; t < tabs.Length; t++)
+        {
+            var tab = tabs[t];
+            var where = $"{name}[{t}]";
+            CheckTabId(tab.Id, where, seenTabs, violations);
+
+            if (tab.Panes.IsDefaultOrEmpty || tab.Panes.Length > 2)
+            {
+                violations.Add($"{where} holds {(tab.Panes.IsDefault ? 0 : tab.Panes.Length)} panes; expected 1 or 2 panes.");
+                continue;
+            }
+
+            if (tab.FocusedPane < 0 || tab.FocusedPane >= tab.Panes.Length)
+            {
+                violations.Add($"{where}.FocusedPane {tab.FocusedPane} is out of range [0, {tab.Panes.Length}).");
+            }
+
+            if (!tab.PendingJumps.IsEmpty && tab.PendingJumps.Length != tab.Panes.Length)
+            {
+                violations.Add($"{where} holds {tab.PendingJumps.Length} jumps for {tab.Panes.Length} panes.");
+            }
+
+            for (var p = 0; p < tab.Panes.Length; p++)
+            {
+                var pane = tab.Panes[p];
+                var prefix = $"{where}.Panes[{p}].";
+                if (!seenPanes.Add(pane.Id))
+                {
+                    violations.Add($"{prefix}Id repeats {pane.Id}.");
+                }
+
+                if (pane.Id.Value < 0 || pane.Id.Value >= NextPaneId)
+                {
+                    violations.Add($"{prefix}Id {pane.Id.Value} is not in [0, NextPaneId {NextPaneId}).");
+                }
+
+                if (pane.HasMode || pane.NeedsRefresh)
+                {
+                    violations.Add(prefix + "has a search, Leap or owed refresh while not on screen.");
+                }
+
+                if (pane.Preview.Kind != PreviewKind.None || !pane.Preview.ImageBytes.IsEmpty)
+                {
+                    violations.Add(prefix + "holds a preview while not on screen.");
+                }
+
+                CheckColumns(pane, prefix, violations);
+            }
+        }
+    }
+
+    /// <summary>One remembered set of collapsed sections, shown by every drive list (see Transition.Collapse).</summary>
+    private void CheckDriveLists(List<string> violations)
+    {
+        ImmutableHashSet<string>? driveGroups = null;
+        CheckDriveLists(Panes, "Panes", ref driveGroups, violations);
+        for (var t = 0; t < OtherTabs.Length; t++)
+        {
+            CheckDriveLists(OtherTabs[t].Panes, $"OtherTabs[{t}].Panes", ref driveGroups, violations);
+        }
+
+        for (var t = 0; t < ClosedTabs.Length; t++)
+        {
+            CheckDriveLists(ClosedTabs[t].Panes, $"ClosedTabs[{t}].Panes", ref driveGroups, violations);
+        }
+    }
+
+    private static void CheckDriveLists(
+        ImmutableArray<Pane> panes, string name, ref ImmutableHashSet<string>? driveGroups, List<string> violations)
+    {
+        for (var p = 0; p < panes.Length; p++)
+        {
+            foreach (var column in panes[p].Columns)
+            {
+                if (column.Location is not Location.Drives)
+                {
+                    continue;
+                }
+
+                if (driveGroups is null)
+                {
+                    driveGroups = column.CollapsedGroups;
+                }
+                else if (!driveGroups.SetEquals(column.CollapsedGroups))
+                {
+                    violations.Add($"{name}[{p}] holds a drive list whose CollapsedGroups differs from another drive list's.");
+                }
+            }
+        }
     }
 
     /// <summary>History, the picker and the address bar (7c).</summary>

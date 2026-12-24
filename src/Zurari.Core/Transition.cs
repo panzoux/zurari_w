@@ -300,6 +300,13 @@ public static partial class Transition
             Msg.LeapToRoot => (LeapToRoot(state), NoEffects),
             Msg.EndLeap m => EndLeap(state, state.Focused.Id, m.Restore, NoEffects),
             Msg.MigemoExpanded m => MigemoExpanded(state, m.Word, m.Pattern),
+            Msg.NewTab => NewTab(state),
+            Msg.CloseTab m => CloseTab(state, m.Id),
+            Msg.ActivateTab m => ActivateTab(state, m.Id),
+            Msg.CycleTab m => CycleTab(state, m.Delta),
+            Msg.ActivateTabAt m => ActivateTabAt(state, m.Index),
+            Msg.MoveTab m => (MoveTab(state, m.Id, m.ToIndex), NoEffects),
+            Msg.ToggleTabBar => (state with { TabBarHidden = !state.TabBarHidden }, NoEffects),
             _ => (state, NoEffects),
         };
     }
@@ -993,10 +1000,39 @@ public static partial class Transition
             new Effect[] { new Effect.SetCollapsedGroups([.. toggled.CollapsedGroups]) });
     }
 
-    /// <summary>Applies <paramref name="groups"/> as the collapsed set of every drive list in every pane.</summary>
+    /// <summary>
+    /// Applies <paramref name="groups"/> as the collapsed set of every drive list in every pane, those
+    /// of parked and closed tabs included: there is one remembered set.
+    /// </summary>
     private static AppState WithCollapsedGroupsInAllDriveLists(AppState state, ImmutableHashSet<string> groups)
     {
-        var panes = state.Panes;
+        var panes = WithCollapsedGroups(state.Panes, groups);
+        var others = WithCollapsedGroups(state.OtherTabs, groups);
+        var closed = WithCollapsedGroups(state.ClosedTabs, groups);
+        return panes == state.Panes && others == state.OtherTabs && closed == state.ClosedTabs
+            ? state
+            : state with { Panes = panes, OtherTabs = others, ClosedTabs = closed };
+    }
+
+    private static ImmutableArray<Workspace> WithCollapsedGroups(
+        ImmutableArray<Workspace> tabs, ImmutableHashSet<string> groups)
+    {
+        var result = tabs;
+        for (var t = 0; t < tabs.Length; t++)
+        {
+            var panes = WithCollapsedGroups(tabs[t].Panes, groups);
+            if (panes != tabs[t].Panes)
+            {
+                result = result.SetItem(t, tabs[t] with { Panes = panes });
+            }
+        }
+
+        return result;
+    }
+
+    private static ImmutableArray<Pane> WithCollapsedGroups(ImmutableArray<Pane> panes, ImmutableHashSet<string> groups)
+    {
+        var result = panes;
         for (var p = 0; p < panes.Length; p++)
         {
             var pane = panes[p];
@@ -1011,11 +1047,11 @@ public static partial class Transition
 
             if (columns != pane.Columns)
             {
-                panes = panes.SetItem(p, pane with { Columns = columns });
+                result = result.SetItem(p, pane with { Columns = columns });
             }
         }
 
-        return panes == state.Panes ? state : state with { Panes = panes };
+        return result;
     }
 
     /// <summary>

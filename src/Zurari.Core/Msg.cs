@@ -698,4 +698,32 @@ public abstract record Msg
 
     /// <summary>Esc: closes the report window.</summary>
     public sealed record CloseReports : Msg;
+
+    /// <summary>
+    /// Opens a copy of the current tab - same panes and columns, without marks, search or Leap -
+    /// right of it, and switches to it. A notice at <see cref="AppState.MaxTabs"/>.
+    /// </summary>
+    public sealed record NewTab : Msg;
+
+    /// <summary>
+    /// Closes tab <paramref name="Id"/>, or the current one when <c>null</c>; closing the current one
+    /// shows its right neighbour, else the left one. The last tab is not closed (a notice). Unknown
+    /// id: ignored.
+    /// </summary>
+    public sealed record CloseTab(TabId? Id = null) : Msg;
+
+    /// <summary>Switches to tab <paramref name="Id"/>. Unknown or already current: ignored.</summary>
+    public sealed record ActivateTab(TabId Id) : Msg;
+
+    /// <summary>Switches <paramref name="Delta"/> tabs to the right (negative: left), wrapping around.</summary>
+    public sealed record CycleTab(int Delta) : Msg;
+
+    /// <summary>Switches to the tab at <paramref name="Index"/> in the bar; -1 is the last. Out of range: ignored.</summary>
+    public sealed record ActivateTabAt(int Index) : Msg;
+
+    /// <summary>Moves tab <paramref name="Id"/> to <paramref name="ToIndex"/> in the bar, clamped.</summary>
+    public sealed record MoveTab(TabId Id, int ToIndex) : Msg;
+
+    /// <summary>Shows or hides the tab bar.</summary>
+    public sealed record ToggleTabBar : Msg;
 }

@@ -14,17 +14,25 @@ public class TransitionProperties
     private static Gen<int> GenColumnIndex => Gen.Int[-2, 4];
 
     /// <summary>
-    /// Ids a generated message may address. ToggleSplit hands out NextPaneId on every open and keeps
-    /// the focused pane on close, so after a few toggles the live panes can be any small id; 7 is
-    /// never reached in a 50-message sequence and exercises the closed-pane path. Pane 0 is weighted
-    /// up so chains of messages to the one pane that always exists at the start stay common.
+    /// Ids a generated message may address. ToggleSplit and NewTab hand out NextPaneId, and a tab
+    /// switch brings other panes on screen, so the live panes can be any small id - and the others
+    /// parked or closed ones, which must ignore what is sent to them. 40 is never reached and
+    /// exercises the unknown-pane path. Pane 0 is weighted up so chains of messages to the one pane
+    /// that always exists at the start stay common.
     /// </summary>
     private static Gen<PaneId> GenPaneId => Gen.FrequencyConst(
-        (3, new PaneId(0)),
-        (1, new PaneId(1)),
-        (1, new PaneId(2)),
+        (5, new PaneId(0)),
+        (2, new PaneId(1)),
+        (2, new PaneId(2)),
         (1, new PaneId(3)),
-        (1, new PaneId(7)));
+        (1, new PaneId(4)),
+        (1, new PaneId(5)),
+        (1, new PaneId(6)),
+        (1, new PaneId(40)));
+
+    /// <summary>Tab ids are handed out from 0 up; 40 is never reached.</summary>
+    private static Gen<TabId> GenTabId => Gen.OneOfConst(
+        new TabId(0), new TabId(1), new TabId(2), new TabId(3), new TabId(4), new TabId(40));
 
     private static Gen<ColumnRef> GenColumnRef =>
         Gen.Select(GenPaneId, GenColumnIndex).Select(t => new ColumnRef(t.Item1, t.Item2));
@@ -103,7 +111,21 @@ public class TransitionProperties
     private static AppState Start(bool split) =>
         split ? Transition.Apply(AppState.Initial, new Msg.ToggleSplit()).State : AppState.Initial;
 
-    private static Gen<Msg> GenMsg => Gen.OneOf(
+    private static Gen<Msg> GenMsg => Gen.Frequency((10, GenOtherMsg), (1, GenTabMsg));
+
+    /// <summary>Window-level tabs. NewTab twice: the rest do nothing until there is a second tab.</summary>
+    private static Gen<Msg> GenTabMsg => Gen.OneOf(
+        Gen.Const<Msg>(new Msg.NewTab()),
+        Gen.Const<Msg>(new Msg.NewTab()),
+        Gen.Const<Msg>(new Msg.CloseTab()),
+        GenTabId.Select(id => (Msg)new Msg.CloseTab(id)),
+        GenTabId.Select(id => (Msg)new Msg.ActivateTab(id)),
+        Gen.OneOfConst(1, -1, 0, 3, int.MinValue).Select(d => (Msg)new Msg.CycleTab(d)),
+        Gen.Int[-2, 4].Select(i => (Msg)new Msg.ActivateTabAt(i)),
+        Gen.Select(GenTabId, Gen.Int[-1, 4]).Select(t => (Msg)new Msg.MoveTab(t.Item1, t.Item2)),
+        Gen.Const<Msg>(new Msg.ToggleTabBar()));
+
+    private static Gen<Msg> GenOtherMsg => Gen.OneOf(
         Gen.Const<Msg>(new Msg.Noop()),
         GenColumnRef.Select(r => (Msg)new Msg.CursorUp(r)),
         GenColumnRef.Select(r => (Msg)new Msg.CursorDown(r)),
@@ -280,29 +302,53 @@ public class TransitionProperties
     [Fact]
     public void Any_msg_sequence_yields_valid_state_and_effects()
     {
-        Gen.Select(Gen.Bool, GenMsg.List[0, 50]).Sample(t =>
-        {
-            var msgs = t.Item2;
-            var state = Start(t.Item1);
-            foreach (var msg in msgs)
-            {
-                var (next, effects) = Transition.Apply(state, msg);
-                Assert.NotNull(next);
-                Assert.NotNull(effects);
-                Assert.Empty(next.CheckInvariants());
-                // Preview.Generation only ever increases - PreviewLoaded/PreviewFailed never bump
-                // it themselves, and ReconcilePreview only bumps forward.
-                foreach (var pane in next.Panes)
-                {
-                    if (state.PaneOf(pane.Id) is { } before)
-                    {
-                        Assert.True(pane.Preview.Generation >= before.Preview.Generation);
-                    }
-                }
+        Gen.Select(Gen.Bool, GenMsg.List[0, 50]).Sample(t => AssertStaysValid(Start(t.Item1), t.Item2));
+    }
 
-                state = next;
+    /// <summary>
+    /// The same with half the messages about tabs, so several tabs - split ones, closed ones - are the
+    /// common case rather than the rare one. Half the runs start owing a jump per pane, which only a
+    /// restored tab does: ToggleSplit, SwapPanes and the tab switches must keep those in step.
+    /// </summary>
+    [Fact]
+    public void Tab_heavy_msg_sequences_yield_valid_states()
+    {
+        Gen.Select(Gen.Bool, Gen.Bool, Gen.Frequency((1, GenOtherMsg), (1, GenTabMsg)).List[0, 60]).Sample(t =>
+        {
+            var state = Start(t.Item1);
+            if (t.Item2)
+            {
+                var jumps = new PendingJump?[state.Panes.Length];
+                jumps[0] = new PendingJump(@"C:\a", "x.txt");
+                state = state with { LiveJumps = [.. jumps] };
             }
+
+            AssertStaysValid(state, t.Item3);
         });
+    }
+
+    private static void AssertStaysValid(AppState state, List<Msg> msgs)
+    {
+        foreach (var msg in msgs)
+        {
+            var (next, effects) = Transition.Apply(state, msg);
+            Assert.NotNull(next);
+            Assert.NotNull(effects);
+            Assert.Empty(next.CheckInvariants());
+            // Preview.Generation only ever increases - PreviewLoaded/PreviewFailed never bump
+            // it themselves, and ReconcilePreview only bumps forward. Parking a tab and coming
+            // back to it must not restart it either; a closed tab's panes start over.
+            var earlier = OpenPanes(state);
+            foreach (var pane in OpenPanes(next))
+            {
+                if (earlier.Find(p => p.Id == pane.Id) is { } before)
+                {
+                    Assert.True(pane.Preview.Generation >= before.Preview.Generation);
+                }
+            }
+
+            state = next;
+        }
     }
 
     [Fact]
@@ -350,9 +396,20 @@ public class TransitionProperties
         });
     }
 
+    private static List<Pane> OpenPanes(AppState state)
+    {
+        var panes = new List<Pane>(state.Panes);
+        foreach (var tab in state.OtherTabs)
+        {
+            panes.AddRange(tab.Panes);
+        }
+
+        return panes;
+    }
+
     /// <summary>
-    /// A message addressed to a pane that was open and has been closed changes nothing: same
-    /// instance, no effects. Restricted to pane-addressed messages on purpose - those that fan out
+    /// A message addressed to a pane that was open and has been closed - or is in a parked tab -
+    /// changes nothing: same instance, no effects. Restricted to pane-addressed messages on purpose - those that fan out
     /// to every pane (Refresh, ExternalDirectoryChanged, job results, ShellOpCompleted) legitimately
     /// change state whatever pane id they carry.
     /// </summary>
@@ -367,45 +424,40 @@ public class TransitionProperties
                 s = Transition.Apply(s, prefixMsg).State;
             }
 
-            // The smallest id that has been handed out and is no longer live.
-            PaneId? found = null;
-            for (var id = 0; id < s.NextPaneId && found is null; id++)
+            // Every id that has been handed out and is not on screen.
+            for (var id = 0; id < s.NextPaneId; id++)
             {
-                if (s.IndexOfPane(new PaneId(id)) < 0)
+                var closed = new PaneId(id);
+                if (s.IndexOfPane(closed) >= 0)
                 {
-                    found = new PaneId(id);
+                    continue;
                 }
-            }
 
-            if (found is not { } closed)
-            {
-                return;
-            }
+                var at = new ColumnRef(closed, 0);
+                var n = t.Item3;
+                var late = new Msg[]
+                {
+                    new Msg.CursorUp(at),
+                    new Msg.CursorDown(at),
+                    new Msg.CursorTo(at, n),
+                    new Msg.EnterDirectory(at, n, FocusChild: n % 2 == 0),
+                    new Msg.PreviewLoaded(closed, n, PreviewKind.Text, "text", [], "label", null),
+                    new Msg.PreviewFailed(closed, n, "error"),
+                    new Msg.RetryPreview(closed),
+                    new Msg.DirectoryLoaded(at, t.Item4, t.Item5),
+                    new Msg.DirectoryLoadFailed(at, t.Item4, "error"),
+                    new Msg.PreviewCapacityLoaded(closed, n, new PreviewCapacity("vol", "kind", UsedBytes: 1, TotalBytes: 2)),
+                    new Msg.ShellOpFailed(at, t.Item4, "error"),
+                    new Msg.ViewRestored(closed, ViewOptions.Default),
+                    new Msg.JumpResolved(closed, @"C:\a", null),
+                };
+                foreach (var msg in late)
+                {
+                    var (next, effects) = Transition.Apply(s, msg);
 
-            var at = new ColumnRef(closed, 0);
-            var n = t.Item3;
-            var late = new Msg[]
-            {
-                new Msg.CursorUp(at),
-                new Msg.CursorDown(at),
-                new Msg.CursorTo(at, n),
-                new Msg.EnterDirectory(at, n, FocusChild: n % 2 == 0),
-                new Msg.PreviewLoaded(closed, n, PreviewKind.Text, "text", [], "label", null),
-                new Msg.PreviewFailed(closed, n, "error"),
-                new Msg.RetryPreview(closed),
-                new Msg.DirectoryLoaded(at, t.Item4, t.Item5),
-                new Msg.DirectoryLoadFailed(at, t.Item4, "error"),
-                new Msg.PreviewCapacityLoaded(closed, n, new PreviewCapacity("vol", "kind", UsedBytes: 1, TotalBytes: 2)),
-                new Msg.ShellOpFailed(at, t.Item4, "error"),
-                new Msg.ViewRestored(closed, ViewOptions.Default),
-                new Msg.JumpResolved(closed, @"C:\a", null),
-            };
-            foreach (var msg in late)
-            {
-                var (next, effects) = Transition.Apply(s, msg);
-
-                Assert.Same(s, next);
-                Assert.Empty(effects);
+                    Assert.Same(s, next);
+                    Assert.Empty(effects);
+                }
             }
         });
     }
@@ -477,8 +529,11 @@ public class TransitionProperties
     private static void AssertStatesEqual(AppState expected, AppState actual)
     {
         Assert.Equal(
-            expected with { Panes = default, Jobs = default, CursorMemory = default, CutPending = default, History = default, Picker = null, Reports = default, ReportView = null },
-            actual with { Panes = default, Jobs = default, CursorMemory = default, CutPending = default, History = default, Picker = null, Reports = default, ReportView = null });
+            expected with { Panes = default, OtherTabs = default, ClosedTabs = default, LiveJumps = default, Jobs = default, CursorMemory = default, CutPending = default, History = default, Picker = null, Reports = default, ReportView = null },
+            actual with { Panes = default, OtherTabs = default, ClosedTabs = default, LiveJumps = default, Jobs = default, CursorMemory = default, CutPending = default, History = default, Picker = null, Reports = default, ReportView = null });
+        Assert.Equal(expected.LiveJumps, actual.LiveJumps);
+        AssertWorkspacesEqual(expected.OtherTabs, actual.OtherTabs);
+        AssertWorkspacesEqual(expected.ClosedTabs, actual.ClosedTabs);
         Assert.Equal(expected.History, actual.History);
         Assert.Equal(expected.Reports.Length, actual.Reports.Length);
         for (var r = 0; r < expected.Reports.Length; r++)
@@ -519,11 +574,28 @@ public class TransitionProperties
 
         Assert.Equal(expected.CursorMemory, actual.CursorMemory);
         Assert.Equal(expected.CutPending, actual.CutPending);
-        Assert.Equal(expected.Panes.Length, actual.Panes.Length);
-        for (var p = 0; p < expected.Panes.Length; p++)
+        AssertPanesEqual(expected.Panes, actual.Panes);
+    }
+
+    private static void AssertWorkspacesEqual(ImmutableArray<Workspace> expected, ImmutableArray<Workspace> actual)
+    {
+        Assert.Equal(expected.Length, actual.Length);
+        for (var t = 0; t < expected.Length; t++)
         {
-            var e = expected.Panes[p];
-            var a = actual.Panes[p];
+            Assert.Equal(expected[t].Id, actual[t].Id);
+            Assert.Equal(expected[t].FocusedPane, actual[t].FocusedPane);
+            Assert.Equal(expected[t].PendingJumps, actual[t].PendingJumps);
+            AssertPanesEqual(expected[t].Panes, actual[t].Panes);
+        }
+    }
+
+    private static void AssertPanesEqual(ImmutableArray<Pane> expected, ImmutableArray<Pane> actual)
+    {
+        Assert.Equal(expected.Length, actual.Length);
+        for (var p = 0; p < expected.Length; p++)
+        {
+            var e = expected[p];
+            var a = actual[p];
             Assert.Equal(
                 e with { Columns = default, Preview = PreviewState.Initial, Search = null, Leap = null },
                 a with { Columns = default, Preview = PreviewState.Initial, Search = null, Leap = null });
