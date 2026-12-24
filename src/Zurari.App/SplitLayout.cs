@@ -20,8 +20,8 @@ internal static class SplitLayout
     public const double DefaultRatio = 0.5;
 
     /// <summary>
-    /// The Msgs that bring back the last session, in dispatch order: hiding the preview when it was
-    /// hidden, the top pane's stored view,
+    /// The Msgs that bring back the last session, in dispatch order: hiding the preview and the tab
+    /// bar when they were hidden, the top pane's stored view,
     /// then a refresh (which reads the top pane's column), then - only when the split was open -
     /// <see cref="Msg.ToggleSplit"/> carrying the bottom pane's stored view (or <c>null</c> when only
     /// one was stored, so the new pane copies the top one's). Opening the split after the refresh
@@ -36,6 +36,11 @@ internal static class SplitLayout
             new Msg.ViewRestored(top, WorkerRuntime.ReadViewOptions(views[0])),
             new Msg.Refresh(),
         };
+
+        if (settings.TabBarHidden == true)
+        {
+            msgs.Insert(0, new Msg.ToggleTabBar());
+        }
 
         // First, so nothing is loaded for a preview nobody sees.
         if (settings.PreviewHidden == true)

@@ -337,11 +337,15 @@ public class TabTests
     }
 
     [Fact]
-    public void The_tab_bar_is_hidden_and_shown()
+    public void The_tab_bar_is_hidden_and_shown_and_each_time_it_is_remembered()
     {
-        var state = Then(Browsing(), new Msg.ToggleTabBar());
-        Assert.True(state.TabBarHidden);
-        Assert.False(Then(state, new Msg.ToggleTabBar()).TabBarHidden);
+        var (hidden, hide) = Transition.Apply(Browsing(), new Msg.ToggleTabBar());
+        Assert.True(hidden.TabBarHidden);
+        Assert.Equal(new Effect.SetTabBarHidden(true), Assert.Single(hide));
+
+        var (shown, show) = Transition.Apply(hidden, new Msg.ToggleTabBar());
+        Assert.False(shown.TabBarHidden);
+        Assert.Equal(new Effect.SetTabBarHidden(false), Assert.Single(show));
     }
 
     [Fact]

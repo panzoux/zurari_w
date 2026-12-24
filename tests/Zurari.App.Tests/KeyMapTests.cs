@@ -214,6 +214,18 @@ public class KeyMapTests
     }
 
     [Fact]
+    public void Ctrl_shift_B_hides_and_shows_the_tab_bar_and_leaves_the_pin_keys_alone()
+    {
+        var state = AppState.Initial;
+        var message = KeyMap.ResolveNormal(Key.B, ModifierKeys.Control | ModifierKeys.Shift, state);
+
+        Assert.Equal(new Msg.ToggleTabBar(), message);
+        Assert.False(KeyMap.IsTakenEarly(message!));
+        Assert.Null(KeyMap.ResolveNormal(Key.B, ModifierKeys.Control, state));
+        Assert.IsType<Msg.PinEntryAtCursor>(KeyMap.ResolveNormal(Key.B, ModifierKeys.Shift, state));
+    }
+
+    [Fact]
     public void Ctrl_T_opens_a_tab_and_ctrl_F4_closes_one()
     {
         Assert.Equal(new Msg.NewTab(), KeyMap.ResolveNormal(Key.T, ModifierKeys.Control, AppState.Initial));

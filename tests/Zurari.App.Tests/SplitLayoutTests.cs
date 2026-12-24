@@ -49,6 +49,27 @@ public class SplitLayoutTests
     }
 
     [Fact]
+    public void A_tab_bar_hidden_last_time_is_hidden_again()
+    {
+        var msgs = SplitLayout.StartupMsgs(new UserSettings(TabBarHidden: true), Top);
+
+        Assert.IsType<Msg.ToggleTabBar>(msgs[0]);
+        Assert.Equal(3, msgs.Count);
+
+        // What that writes back is what was read.
+        var (_, effects) = Transition.Apply(AppState.SinglePane([]), msgs[0]);
+        Assert.Equal(new Effect.SetTabBarHidden(true), Assert.Single(effects));
+    }
+
+    [Fact]
+    public void A_tab_bar_left_shown_needs_nothing_at_startup()
+    {
+        var msgs = SplitLayout.StartupMsgs(new UserSettings(TabBarHidden: false), Top);
+
+        Assert.Equal(2, msgs.Count);
+    }
+
+    [Fact]
     public void An_open_split_with_one_stored_view_opens_the_bottom_pane_with_no_view_of_its_own()
     {
         var settings = new UserSettings(

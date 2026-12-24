@@ -182,6 +182,9 @@ public abstract record Effect
     /// <summary>Remembers whether the preview is hidden, for the next launch.</summary>
     public sealed record SetPreviewHidden(bool Hidden) : Effect;
 
+    /// <summary>Remembers whether the tab bar is hidden, for the next launch.</summary>
+    public sealed record SetTabBarHidden(bool Hidden) : Effect;
+
     /// <summary>
     /// Remembers which sections of the drive pane are collapsed, so they come back that way.
     /// </summary>

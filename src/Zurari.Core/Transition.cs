@@ -313,7 +313,8 @@ public static partial class Transition
             Msg.CycleTab m => CycleTab(state, m.Delta),
             Msg.ActivateTabAt m => ActivateTabAt(state, m.Index),
             Msg.MoveTab m => (MoveTab(state, m.Id, m.ToIndex), NoEffects),
-            Msg.ToggleTabBar => (state with { TabBarHidden = !state.TabBarHidden }, NoEffects),
+            Msg.ToggleTabBar => (
+                state with { TabBarHidden = !state.TabBarHidden }, [new Effect.SetTabBarHidden(!state.TabBarHidden)]),
             _ => (state, NoEffects),
         };
     }

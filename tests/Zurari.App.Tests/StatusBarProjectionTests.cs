@@ -159,10 +159,16 @@ public class StatusBarProjectionTests
     }
 
     [Fact]
-    public void With_several_tabs_the_summary_says_which_one_this_is()
+    public void With_several_tabs_and_the_bar_hidden_the_summary_says_which_one_this_is()
     {
         var state = StateWith(Folder(new Entry("a.txt", EntryKind.File)));
         var (two, _) = Transition.Apply(state, new Msg.NewTab());
+
+        // With the bar on screen the tabs speak for themselves.
+        Assert.Equal("1 件", StateProjection.ProjectStatusBar(two).Summary);
+
+        (state, _) = Transition.Apply(state, new Msg.ToggleTabBar());
+        (two, _) = Transition.Apply(state, new Msg.NewTab());
         var (three, _) = Transition.Apply(two, new Msg.NewTab());
         var (second, _) = Transition.Apply(three, new Msg.ActivateTabAt(1));
 

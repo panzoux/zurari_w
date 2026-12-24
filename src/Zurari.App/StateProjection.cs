@@ -1051,24 +1051,33 @@ internal static class StateProjection
         }
 
         var summary = Summarize(state, column);
+        var place = TabPlace(state);
         return new StatusBarVm(
             PathOf(state.Panes[^1]),
             HintsFor(state),
-            state.TabCount > 1 ? $"{TabPlace(state)} | {summary}" : summary,
+            place.Length > 0 ? $"{place} | {summary}" : summary,
             state.Panes.Length == 2 ? PathOf(state.Panes[0]) : null);
     }
 
-    /// <summary><c>タブ 2/3</c>: the current tab's place among them; empty with one tab.</summary>
+    /// <summary>
+    /// <c>タブ 2/3</c>: the current tab's place among them, for while the tab bar is hidden; empty
+    /// while the bar is there to show it, and with one tab.
+    /// </summary>
     private static string TabPlace(AppState state) =>
-        state.TabCount > 1 ? $"タブ {state.ActiveTabIndex + 1}/{state.TabCount}" : string.Empty;
+        state.TabBarHidden && state.TabCount > 1 ? $"タブ {state.ActiveTabIndex + 1}/{state.TabCount}" : string.Empty;
 
     /// <summary>One tab as a tab bar would list it.</summary>
     /// <param name="TabId">Which tab.</param>
-    /// <param name="Label">The focused pane's folder name, then the other pane's after <c>|</c> while split.</param>
+    /// <param name="Main">The focused pane's folder name.</param>
+    /// <param name="Rest">The other pane's folder name; empty unless split.</param>
     /// <param name="Tooltip">Full path; while split, one line per pane, ▲ the top one and ▼ the bottom one.</param>
     /// <param name="IsActive">The tab on screen.</param>
     /// <param name="IsSplit">It has two panes.</param>
-    internal sealed record TabVm(TabId TabId, string Label, string Tooltip, bool IsActive, bool IsSplit);
+    internal sealed record TabVm(TabId TabId, string Main, string Rest, string Tooltip, bool IsActive, bool IsSplit)
+    {
+        /// <summary>The whole name in one line: <c>Main | Rest</c> while split.</summary>
+        public string Label => IsSplit ? $"{Main} | {Rest}" : Main;
+    }
 
     /// <summary>Every tab in bar order. Pure - see <see cref="TabVm"/>.</summary>
     public static IReadOnlyList<TabVm> ProjectTabs(AppState state)
@@ -1096,13 +1105,13 @@ internal static class StateProjection
         if (tab.Panes.Length != 2)
         {
             var (name, path) = TabFolder(tab, 0);
-            return new TabVm(tab.Id, name, path, isActive, IsSplit: false);
+            return new TabVm(tab.Id, name, string.Empty, path, isActive, IsSplit: false);
         }
 
         var top = TabFolder(tab, 0);
         var bottom = TabFolder(tab, 1);
-        var label = tab.FocusedPane == 0 ? $"{top.Name} | {bottom.Name}" : $"{bottom.Name} | {top.Name}";
-        return new TabVm(tab.Id, label, $"▲ {top.Path}\n▼ {bottom.Path}", isActive, IsSplit: true);
+        var (main, rest) = tab.FocusedPane == 0 ? (top.Name, bottom.Name) : (bottom.Name, top.Name);
+        return new TabVm(tab.Id, main, rest, $"▲ {top.Path}\n▼ {bottom.Path}", isActive, IsSplit: true);
     }
 
     /// <summary>

@@ -179,6 +179,8 @@ internal sealed partial class MainWindow : Window, IDisposable
             WirePane(rows[row], row);
         }
 
+        WireTabBar();
+
         // Restore the persisted preview-pane width (clamped: the XAML Min/star sizing keeps it
         // on-screen even if the saved value is larger than the current window). Every row gets it,
         // including one that is collapsed right now.
@@ -1124,8 +1126,10 @@ internal sealed partial class MainWindow : Window, IDisposable
         }
 
         // Tab keys are taken in OnWindowPreviewKeyDown. One that gets this far was left there on
-        // purpose - the report window is open - and must not switch tabs from behind it.
-        if (normal is { } tabMessage && KeyMap.IsTabCommand(tabMessage) && loop.State.ReportView is not null)
+        // purpose - the report window is open - and must not switch tabs from behind it. Nor may the
+        // tab bar be hidden or shown from behind it.
+        if (normal is { } tabMessage && (KeyMap.IsTabCommand(tabMessage) || tabMessage is Msg.ToggleTabBar)
+            && loop.State.ReportView is not null)
         {
             return;
         }
@@ -1352,6 +1356,7 @@ internal sealed partial class MainWindow : Window, IDisposable
             (row, layout) => rows[row].ColumnBrowser.ShowLayout(layout));
 
         ApplyLayout(state);
+        RenderTabs(state);
         foreach (var view in rows)
         {
             view.ShowPreview(!state.PreviewHidden);

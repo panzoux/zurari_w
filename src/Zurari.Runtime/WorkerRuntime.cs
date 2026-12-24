@@ -411,7 +411,7 @@ public sealed class WorkerRuntime : IDisposable
         // can reorder them: the writer channel is FIFO with a single reader.
         var target = effect switch
         {
-            Effect.SetPaneViews or Effect.SetPreviewHidden or Effect.SetCollapsedGroups or Effect.SetPinned or Effect.AppendOperationLog => _settingsChannel,
+            Effect.SetPaneViews or Effect.SetPreviewHidden or Effect.SetTabBarHidden or Effect.SetCollapsedGroups or Effect.SetPinned or Effect.AppendOperationLog => _settingsChannel,
             Effect.ExpandMigemo => _migemoChannel,
             _ => _channel,
         };
@@ -546,6 +546,9 @@ public sealed class WorkerRuntime : IDisposable
                 break;
             case Effect.SetPreviewHidden setPreviewHidden:
                 _settings.Update(s => s with { PreviewHidden = setPreviewHidden.Hidden });
+                break;
+            case Effect.SetTabBarHidden setTabBarHidden:
+                _settings.Update(s => s with { TabBarHidden = setTabBarHidden.Hidden });
                 break;
             case Effect.SetCollapsedGroups setCollapsedGroups:
                 _settings.Update(s => s with { CollapsedGroups = [.. setCollapsedGroups.Groups] });

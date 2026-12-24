@@ -30,7 +30,8 @@ namespace Zurari.App;
 /// Ctrl+9 the last one (digit row or numpad), and Ctrl+Shift+PageUp / PageDown move the current tab
 /// left / right. Ctrl+W stays the split's. These are taken before the focused control sees them
 /// (<see cref="IsTakenEarly"/>), and holding Ctrl+T or Ctrl+F4 down acts once
-/// (<see cref="SwallowsRepeat"/>).
+/// (<see cref="SwallowsRepeat"/>). Ctrl+Shift+B hides and shows the tab bar; it clashes with nothing,
+/// so it is not taken early.
 /// </para>
 /// <para>
 /// The plain letters claimed in normal mode are <c>S</c> (sort), <c>o</c>, <c>c</c> and <c>m</c>
@@ -62,6 +63,7 @@ internal static class KeyMap
             (Key.S, ModifierKeys.None) => new Msg.EnterSortMode(),
             (Key.OemPeriod, ModifierKeys.Control | ModifierKeys.Shift) => new Msg.ToggleHiddenFiles(),
             (Key.V, ModifierKeys.Control | ModifierKeys.Shift) => new Msg.TogglePreview(),
+            (Key.B, ModifierKeys.Control | ModifierKeys.Shift) => new Msg.ToggleTabBar(),
             (Key.W, ModifierKeys.Control) => new Msg.ToggleSplit(),
             (Key.Tab, ModifierKeys.None or ModifierKeys.Shift) when state.Panes.Length == 2 =>
                 new Msg.FocusPane(state.Panes[1 - state.FocusedPane].Id),

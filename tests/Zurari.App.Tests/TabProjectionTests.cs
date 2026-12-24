@@ -26,7 +26,7 @@ public class TabProjectionTests
     {
         var tab = Only(Listing(@"C:\work\docs"));
 
-        Assert.Equal(new StateProjection.TabVm(new TabId(0), "docs", @"C:\work\docs", IsActive: true, IsSplit: false), tab);
+        Assert.Equal(new StateProjection.TabVm(new TabId(0), "docs", string.Empty, @"C:\work\docs", IsActive: true, IsSplit: false), tab);
     }
 
     [Fact]
@@ -46,6 +46,8 @@ public class TabProjectionTests
         var tab = Assert.Single(StateProjection.ProjectTabs(state));
 
         Assert.True(tab.IsSplit);
+        Assert.Equal("down", tab.Main);
+        Assert.Equal("up", tab.Rest);
         Assert.Equal("down | up", tab.Label);
         Assert.Equal("▲ C:\\up\n▼ C:\\down", tab.Tooltip);
     }

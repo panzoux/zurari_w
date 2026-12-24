@@ -25,6 +25,7 @@ namespace Zurari.Runtime;
 /// rewritten it; a key-press reopen copies the focused pane's view instead.
 /// </param>
 /// <param name="PreviewHidden">Whether the preview was hidden (Ctrl+Shift+V).</param>
+/// <param name="TabBarHidden">Whether the tab bar was hidden (Ctrl+Shift+B).</param>
 public sealed record UserSettings(
     double? PreviewWidth = null,
     IReadOnlyList<string>? PinnedPaths = null,
@@ -36,7 +37,8 @@ public sealed record UserSettings(
     bool? SplitOpen = null,
     double? SplitRatio = null,
     IReadOnlyList<PaneViewSettings>? PaneViews = null,
-    bool? PreviewHidden = null)
+    bool? PreviewHidden = null,
+    bool? TabBarHidden = null)
 {
     /// <summary>
     /// The stored per-position views. A file from before the split has none; its single set of

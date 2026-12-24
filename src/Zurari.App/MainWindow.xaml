@@ -11,6 +11,8 @@
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
     </Window.Resources>
     <DockPanel>
+        <!-- The tab bar (7f), always there unless hidden with Ctrl+Shift+B. MainWindow.Tabs.cs drives it. -->
+        <controls:TabStrip x:Name="TabBar" DockPanel.Dock="Top" />
         <!-- A grid, not the default DockPanel: the hints take what is left and trim, so a long hint
              string can never push the summary off the right edge. -->
         <StatusBar DockPanel.Dock="Bottom">
