@@ -17,7 +17,7 @@ public enum PickerKind
     /// </summary>
     Destination,
 
-    /// <summary>Ctrl+Shift+A: every tab in bar order. Confirming switches to it, Delete closes it.</summary>
+    /// <summary>Ctrl+Shift+T: every tab in bar order. Confirming switches to it, Delete closes it.</summary>
     Tabs,
 }
 

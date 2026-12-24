@@ -803,7 +803,7 @@ internal static class StateProjection
             var detail = picker.Kind == PickerKind.Destination && string.Equals(item.Label, item.Path, StringComparison.Ordinal)
                 ? "履歴"
                 : string.Equals(item.Label, item.Path, StringComparison.Ordinal) ? string.Empty : item.Path;
-            rows.Add(new Zurari.Controls.ListPickerItem(item.Label, detail));
+            rows.Add(new Zurari.Controls.ListPickerItem(item.Label, detail, IsCurrent: item.Tab == state.ActiveTab));
         }
 
         var title = picker.Kind switch

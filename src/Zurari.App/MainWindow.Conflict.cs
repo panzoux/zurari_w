@@ -71,7 +71,8 @@ internal sealed partial class MainWindow
         var key = EffectiveKey(e);
         if (loop.State.ConflictRename is not null)
         {
-            if (KeyMap.ResolveConflictRenameKey(key, Keyboard.Modifiers) is { } end)
+            // Enter and Esc the IME is using end or drop a conversion, not the box.
+            if (e.Key != Key.ImeProcessed && KeyMap.ResolveConflictRenameKey(key, Keyboard.Modifiers) is { } end)
             {
                 Dispatch(end);
                 e.Handled = true;

@@ -330,6 +330,11 @@ internal sealed partial class MainWindow : Window, IDisposable
                 FocusPaneOf(row);
             }
         };
+        // The rows cannot take the keyboard, so a press on one would leave it in an open text box (the
+        // path, a search) or in the preview text, and the arrow keys with it. The rename editor is
+        // inside the browser and keeps it. Runs after the handler below, which is on its parent.
+        browser.PreviewMouseDown += (_, _) => FocusRow(row);
+
         // Tunnels, so it runs before the column list sees the same press.
         view.PreviewMouseDown += (_, _) =>
         {

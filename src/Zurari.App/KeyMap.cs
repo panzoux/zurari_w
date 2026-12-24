@@ -31,7 +31,7 @@ namespace Zurari.App;
 /// left / right. Ctrl+W stays the split's. These are taken before the focused control sees them
 /// (<see cref="IsTakenEarly"/>), and holding Ctrl+T or Ctrl+F4 down acts once
 /// (<see cref="SwallowsRepeat"/>). Ctrl+Shift+B hides and shows the tab bar; it clashes with nothing,
-/// so it is not taken early. Ctrl+Shift+A opens the tab list and, inside it, closes it again; it is
+/// so it is not taken early. Ctrl+Shift+T opens the tab list and, inside it, closes it again; it is
 /// treated as a tab key.
 /// </para>
 /// <para>
@@ -89,7 +89,7 @@ internal static class KeyMap
     {
         (Key.T, ModifierKeys.Control) => new Msg.NewTab(),
         (Key.F4, ModifierKeys.Control) => new Msg.CloseTab(),
-        (Key.A, ModifierKeys.Control | ModifierKeys.Shift) => new Msg.OpenPicker(PickerKind.Tabs),
+        (Key.T, ModifierKeys.Control | ModifierKeys.Shift) => new Msg.OpenPicker(PickerKind.Tabs),
         (Key.Tab or Key.PageDown, ModifierKeys.Control) => new Msg.CycleTab(1),
         (Key.Tab, ModifierKeys.Control | ModifierKeys.Shift) or (Key.PageUp, ModifierKeys.Control) =>
             new Msg.CycleTab(-1),
@@ -126,12 +126,12 @@ internal static class KeyMap
     /// <summary>
     /// The message for a key the open picker owns, or <c>null</c> to let its text box have it. ↑↓ and
     /// Ctrl+P / Ctrl+N move the highlight (PageUp / PageDown by ten), Enter confirms, Esc closes.
-    /// The tab list also owns Delete (close the tab) and Ctrl+Shift+A (close the list).
+    /// The tab list also owns Delete (close the tab) and Ctrl+Shift+T (close the list).
     /// </summary>
     public static Msg? ResolvePickerKey(Key key, ModifierKeys modifiers, PickerKind kind) => (key, modifiers) switch
     {
         (Key.Delete, ModifierKeys.None) when kind == PickerKind.Tabs => new Msg.PickerCloseTab(),
-        (Key.A, ModifierKeys.Control | ModifierKeys.Shift) when kind == PickerKind.Tabs => new Msg.PickerCancel(),
+        (Key.T, ModifierKeys.Control | ModifierKeys.Shift) when kind == PickerKind.Tabs => new Msg.PickerCancel(),
         (Key.Up, ModifierKeys.None) or (Key.P, ModifierKeys.Control) => new Msg.PickerStep(-1),
         (Key.Down, ModifierKeys.None) or (Key.N, ModifierKeys.Control) => new Msg.PickerStep(1),
         (Key.PageUp, ModifierKeys.None) => new Msg.PickerStep(-PickerPage),
@@ -146,10 +146,10 @@ internal static class KeyMap
     /// <summary>
     /// Whether an auto-repeat of <paramref name="key"/>, which the open picker resolved to
     /// <paramref name="msg"/>, does nothing: a held Delete must close one tab, and a held
-    /// Ctrl+Shift+A must not close the list it has just opened.
+    /// Ctrl+Shift+T must not close the list it has just opened.
     /// </summary>
     public static bool SwallowsPickerRepeat(Key key, Msg msg) =>
-        msg is Msg.PickerCloseTab || (key == Key.A && msg is Msg.PickerCancel);
+        msg is Msg.PickerCloseTab || (key == Key.T && msg is Msg.PickerCancel);
 
     /// <summary>
     /// The same-name dialog's keys while it shows its buttons, or <c>null</c> (the key does nothing:

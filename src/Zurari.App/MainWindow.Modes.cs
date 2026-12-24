@@ -134,6 +134,14 @@ internal sealed partial class MainWindow
     {
         var state = loop.State;
         var key = EffectiveKey(e);
+
+        // A key the IME is using is not ours: Enter there ends a conversion, not the search. Except
+        // the / of a Leap, which steps into the folder with the IME on too.
+        if (e.Key == Key.ImeProcessed && !(state.Focused.Leap is not null && key is Key.OemQuestion or Key.Divide))
+        {
+            return;
+        }
+
         var msg = state.Address is not null
             ? KeyMap.ResolveAddressKey(key, Keyboard.Modifiers)
             : state.Focused.Search is not null

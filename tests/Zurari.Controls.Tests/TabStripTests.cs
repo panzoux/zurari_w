@@ -186,7 +186,7 @@ public class TabStripTests
 
         strip.TabListButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Assert.Equal(["list"], heard);
-        Assert.Equal("タブ一覧 (Ctrl+Shift+A)", strip.TabListButton.ToolTip);
+        Assert.Equal("タブ一覧 (Ctrl+Shift+T)", strip.TabListButton.ToolTip);
 
         var last = strip.TabElement(1);
         var tabsEnd = last.TranslatePoint(new Point(last.ActualWidth, 0), strip).X;

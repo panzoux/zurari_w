@@ -8,7 +8,8 @@ namespace Zurari.Controls;
 /// <summary>One row of a <see cref="ListPicker"/>: what it reads as, and a dimmer detail beside it.</summary>
 /// <param name="Label">The row's name.</param>
 /// <param name="Detail">Shown after it, dimmer - a path. Empty for none.</param>
-public sealed record ListPickerItem(string Label, string Detail);
+/// <param name="IsCurrent">Marked grey as the one already in use - the tab on screen; the highlight's blue wins.</param>
+public sealed record ListPickerItem(string Label, string Detail, bool IsCurrent = false);
 
 /// <summary>The filter text of a <see cref="ListPicker"/> as the user left it.</summary>
 public sealed class ListPickerTextEventArgs(string text) : EventArgs
@@ -32,8 +33,8 @@ public sealed class ListPickerRowEventArgs(int index) : EventArgs
 /// <para>
 /// A dumb view, like the rest of this assembly. It filters nothing and decides nothing: the host draws
 /// it with <see cref="Show"/> from its own state and is told what the user did - text typed
-/// (<see cref="TextEdited"/>), a row clicked (<see cref="RowClicked"/>) or double-clicked
-/// (<see cref="RowActivated"/>). Keys reach the host through the ordinary <c>PreviewKeyDown</c>,
+/// (<see cref="TextEdited"/>), a row pressed (<see cref="RowClicked"/>), clicked
+/// (<see cref="RowChosen"/>) or double-clicked (<see cref="RowActivated"/>). Keys reach the host through the ordinary <c>PreviewKeyDown</c>,
 /// which bubbles out of the text box.
 /// </para>
 /// <para>
@@ -45,6 +46,10 @@ public sealed class ListPicker : Border
 {
     /// <summary>Frozen: a static brush is shared by every UI thread that builds a picker (tests run several).</summary>
     private static readonly Brush DetailBrush = Frozen(Color.FromRgb(0x80, 0x80, 0x80));
+
+    private static readonly Brush HoverBrush = Frozen(Color.FromRgb(0xF0, 0xF6, 0xFD));
+
+    private static readonly Style RowStyle = BuildRowStyle();
 
     private readonly TextBlock title = new() { Foreground = DetailBrush, Margin = new Thickness(0, 0, 0, 4) };
 
@@ -59,6 +64,9 @@ public sealed class ListPicker : Border
     };
 
     private IReadOnlyList<ListPickerItem>? shownRows;
+
+    /// <summary>The row the left button went down on.</summary>
+    private ListBoxItem? pressedRow;
 
     /// <summary>Set while <see cref="Show"/> writes the text box or the selection, so those writes are not reported back.</summary>
     private bool syncing;
@@ -89,6 +97,16 @@ public sealed class ListPicker : Border
                 RowClicked?.Invoke(this, new ListPickerRowEventArgs(list.SelectedIndex));
             }
         };
+        list.PreviewMouseLeftButtonDown += (_, e) => pressedRow = RowAt(e);
+        list.PreviewMouseLeftButtonUp += (_, e) =>
+        {
+            var pressed = pressedRow;
+            pressedRow = null;
+            if (pressed is not null && ReferenceEquals(pressed, RowAt(e)))
+            {
+                RowChosen?.Invoke(this, new ListPickerRowEventArgs(list.Items.IndexOf(pressed)));
+            }
+        };
         list.MouseDoubleClick += (_, e) =>
         {
             if (list.SelectedIndex >= 0)
@@ -114,7 +132,10 @@ public sealed class ListPicker : Border
     /// <summary>The user changed the filter text; carries the new text.</summary>
     public event EventHandler<ListPickerTextEventArgs>? TextEdited;
 
-    /// <summary>The user clicked a row; carries its index among the rows shown.</summary>
+    /// <summary>The user pressed and released the button on one row; carries its index among the rows shown.</summary>
+    public event EventHandler<ListPickerRowEventArgs>? RowChosen;
+
+    /// <summary>The user pressed a row that was not highlighted; carries its index among the rows shown.</summary>
     public event EventHandler<ListPickerRowEventArgs>? RowClicked;
 
     /// <summary>The user double-clicked a row; carries its index among the rows shown.</summary>
@@ -125,6 +146,9 @@ public sealed class ListPicker : Border
 
     /// <summary>The rows currently shown, for tests.</summary>
     public int RowCount => list.Items.Count;
+
+    /// <summary>The element of the row at <paramref name="index"/>, for tests.</summary>
+    public ListBoxItem RowElement(int index) => (ListBoxItem)list.Items[index];
 
     /// <summary>The highlighted row, for tests.</summary>
     public int SelectedRow => list.SelectedIndex;
@@ -178,6 +202,42 @@ public sealed class ListPicker : Border
         return brush;
     }
 
+    private ListBoxItem? RowAt(MouseButtonEventArgs e) =>
+        e.OriginalSource is DependencyObject source
+            ? ItemsControl.ContainerFromElement(list, source) as ListBoxItem
+            : null;
+
+    /// <summary>
+    /// The row's own colours in place of the system's, which paint the highlight grey because the
+    /// list never has the keyboard: hover faint, the current one grey, the highlight the cursor's blue.
+    /// </summary>
+    private static Style BuildRowStyle()
+    {
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        border.SetValue(PaddingProperty, new Thickness(4, 2, 4, 2));
+        border.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
+
+        var style = new Style(typeof(ListBoxItem));
+        style.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.Transparent));
+        style.Setters.Add(new Setter(Control.TemplateProperty, new ControlTemplate(typeof(ListBoxItem)) { VisualTree = border }));
+        AddRowColour(style, IsMouseOverProperty, true, HoverBrush);
+        AddRowColour(style, TagProperty, CurrentTag, CursorBrushes.Weak);
+        AddRowColour(style, ListBoxItem.IsSelectedProperty, true, CursorBrushes.Strong);
+        style.Seal();
+        return style;
+    }
+
+    private const string CurrentTag = "current";
+
+    /// <summary>Added in order: a later one wins over an earlier one.</summary>
+    private static void AddRowColour(Style style, DependencyProperty property, object value, Brush brush)
+    {
+        var trigger = new Trigger { Property = property, Value = value };
+        trigger.Setters.Add(new Setter(Control.BackgroundProperty, brush));
+        style.Triggers.Add(trigger);
+    }
+
     private static ListBoxItem RowFor(ListPickerItem row)
     {
         var line = new DockPanel { LastChildFill = true };
@@ -191,6 +251,12 @@ public sealed class ListPicker : Border
             TextTrimming = TextTrimming.CharacterEllipsis,
             HorizontalAlignment = HorizontalAlignment.Right,
         });
-        return new ListBoxItem { Content = line, Focusable = false };
+        return new ListBoxItem
+        {
+            Content = line,
+            Focusable = false,
+            Style = RowStyle,
+            Tag = row.IsCurrent ? CurrentTag : null,
+        };
     }
 }

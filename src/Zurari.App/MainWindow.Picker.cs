@@ -37,6 +37,8 @@ internal sealed partial class MainWindow
                 Dispatch(new Msg.PickerSelect(e.Index));
                 Dispatch(new Msg.PickerConfirm());
             };
+            Picker.RowChosen += (_, e) => OnPickerRowChosen(e.Index);
+            PreviewMouseDown += OnWindowPreviewMouseDown;
             Picker.Input.LostKeyboardFocus += OnPickerLostKeyboardFocus;
         }
 
@@ -93,15 +95,44 @@ internal sealed partial class MainWindow
 
     private Msg? PickerKeyMessage(KeyEventArgs e)
     {
-        if (loop.State.Picker is not { } picker)
+        // A key the IME is using is not ours: Enter there ends a conversion, Delete edits it.
+        if (loop.State.Picker is not { } picker || e.Key == Key.ImeProcessed)
         {
             return null;
         }
 
-        var msg = KeyMap.ResolvePickerKey(EffectiveKey(e), Keyboard.Modifiers, picker.Kind);
+        return KeyMap.ResolvePickerKey(EffectiveKey(e), Keyboard.Modifiers, picker.Kind);
+    }
 
-        // A Delete the IME is using (removing a character being composed) must not close a tab.
-        return msg is Msg.PickerCloseTab && e.Key == Key.ImeProcessed ? null : msg;
+    /// <summary>
+    /// Set when a click has closed the list, until the next first press: the second press of a double
+    /// click would otherwise land on the pane that was behind the list, and open a file there.
+    /// </summary>
+    private bool clickClosedPicker;
+
+    /// <summary>One click is enough in the tab list. The others keep the double click: one of them starts a copy.</summary>
+    private void OnPickerRowChosen(int index)
+    {
+        if (loop.State.Picker?.Kind != PickerKind.Tabs)
+        {
+            return;
+        }
+
+        clickClosedPicker = true;
+        Dispatch(new Msg.PickerSelect(index));
+        Dispatch(new Msg.PickerConfirm());
+    }
+
+    private void OnWindowPreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 1)
+        {
+            clickClosedPicker = false;
+        }
+        else if (clickClosedPicker)
+        {
+            e.Handled = true;
+        }
     }
 
     /// <summary>A click on the dimmed panes around the picker closes it, as Esc would.</summary>

@@ -113,7 +113,7 @@ public sealed class TabStrip : Border
             Height = 22,
             Margin = new Thickness(4, 3, 4, 0),
             VerticalAlignment = VerticalAlignment.Center,
-            ToolTip = "タブ一覧 (Ctrl+Shift+A)",
+            ToolTip = "タブ一覧 (Ctrl+Shift+T)",
         };
         TabListButton.Click += (_, _) => TabListRequested?.Invoke(this, EventArgs.Empty);
 
