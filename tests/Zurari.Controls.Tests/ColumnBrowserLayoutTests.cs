@@ -127,6 +127,49 @@ public class ColumnBrowserLayoutTests
         Assert.True(bounds.IntersectsWith(new Rect(0, 0, list.ActualWidth, list.ActualHeight)));
     }
 
+    [StaFact]
+    public void An_unfocused_pane_shown_for_the_first_time_has_its_active_column_on_screen()
+    {
+        var browser = new ColumnBrowser { Columns = VirtualizationTests.MakeColumns(2, 10) };
+        using var host = new TestWindow(browser, WindowWidth, WindowHeight);
+        Settle();
+
+        browser.ShowLayout(ColumnBrowserLayout.Default);
+        browser.Columns = UnfocusedColumns(8, active: 6);
+
+        // Read before the screen has caught up, it must still ask for the active column.
+        Assert.True(browser.CaptureLayout().RevealsActiveColumn);
+        Settle();
+
+        // The child column beside the active one ends at the right edge, as in a focused pane.
+        var scroll = Find<ScrollViewer>(browser)[0];
+        Assert.Equal((8 * 240) - scroll.ViewportWidth, scroll.HorizontalOffset, precision: 3);
+        Assert.False(browser.CaptureLayout().RevealsActiveColumn);
+    }
+
+    [StaTheory]
+    [InlineData(0)]
+    [InlineData(300)]
+    public void An_unfocused_pane_left_scrolled_away_from_its_active_column_comes_back_so(double offset)
+    {
+        var browser = new ColumnBrowser { Columns = VirtualizationTests.MakeColumns(2, 10) };
+        using var host = new TestWindow(browser, WindowWidth, WindowHeight);
+        Settle();
+
+        browser.ShowLayout(new ColumnBrowserLayout(offset, []));
+        browser.Columns = UnfocusedColumns(8, active: 6);
+        Settle();
+
+        Assert.Equal(offset, Find<ScrollViewer>(browser)[0].HorizontalOffset, precision: 3);
+    }
+
+    private static ColumnVm[] UnfocusedColumns(int count, int active)
+    {
+        ColumnVm[] columns = [.. VirtualizationTests.MakeColumns(count, 10, focused: -1)];
+        columns[active] = columns[active] with { IsActiveInUnfocusedPane = true };
+        return columns;
+    }
+
     private static void Settle()
     {
         TestWindow.DoEvents();

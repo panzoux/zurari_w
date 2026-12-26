@@ -146,7 +146,6 @@
 ### S1 分割すると下のペインに親やドライブがない (2026-12-06)
 - 手順: `panes 1` `goto a` `panes 2` `wait 500` `row data.bin#2` `shot S1`
 - 見る: 下のペインにも親の列が並び、カーソルのある列が見えている
-- 2026-12-26 の時点では FAIL する(未修正のバグ)。深いパスで分割すると、下のペインがドライブ列まで戻って表示され、カーソルの列が右の画面外にある。`key tab` で下に移ると見える
 
 ### S2 c だけコピーが効かない (2026-11-19)
 - 手順: `panes 1` `goto jobs\10\src` `panes 2` `key tab` `goto jobs\10\dst` `key tab` `click @one.txt` `key c` `wait 1200` `exists jobs\10\dst\one.txt` `exists jobs\10\src\one.txt` `click @two.txt` `key m` `wait 1200` `exists jobs\10\dst\two.txt` `missing jobs\10\src\two.txt`

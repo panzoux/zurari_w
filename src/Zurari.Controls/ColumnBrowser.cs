@@ -62,6 +62,12 @@ public sealed class ColumnBrowser : Control
     /// </summary>
     private double? pendingOffset;
 
+    /// <summary>
+    /// Whether <see cref="pendingOffset"/> is for a pane never shown before, whose active column must be
+    /// on screen even without the focus (<see cref="ColumnBrowserLayout.RevealsActiveColumn"/>).
+    /// </summary>
+    private bool pendingReveal;
+
     static ColumnBrowser()
     {
         DefaultStyleKeyProperty.OverrideMetadata(
@@ -81,7 +87,7 @@ public sealed class ColumnBrowser : Control
     /// Where the columns sit horizontally and how wide they are, as of now - including a layout just
     /// given to <see cref="ShowLayout"/> that the screen has not caught up with.
     /// </summary>
-    public ColumnBrowserLayout CaptureLayout() => new(CurrentOffset, [.. columnWidths]);
+    public ColumnBrowserLayout CaptureLayout() => new(CurrentOffset, [.. columnWidths]) { RevealsActiveColumn = pendingReveal };
 
     /// <summary>
     /// The browser is about to show something else (another pane or tab): take its widths and
@@ -100,6 +106,7 @@ public sealed class ColumnBrowser : Control
         }
 
         pendingOffset = layout.HorizontalOffset;
+        pendingReveal = layout.RevealsActiveColumn;
 
         if (columnsPanel is null)
         {
@@ -296,9 +303,15 @@ public sealed class ColumnBrowser : Control
 
         var columns = Columns;
         var focusedIndex = FindFocusedColumnIndex(columns);
+        if (focusedIndex < 0 && pendingReveal)
+        {
+            focusedIndex = FindActiveColumnIndex(columns);
+        }
+
         var viewport = horizontalScroll.ViewportWidth;
 
-        // No focused column (an unfocused pane) leaves the offset alone, except to put a saved one back.
+        // No focused column (an unfocused pane) leaves the offset alone, except to put a saved one back
+        // and to show a new pane's active column once.
         if (viewport <= 0 || (focusedIndex < 0 && pendingOffset is null))
         {
             return;
@@ -324,6 +337,7 @@ public sealed class ColumnBrowser : Control
             // The scroll viewer takes the offset during layout; only then is its own the current one.
             horizontalScroll.UpdateLayout();
             pendingOffset = null;
+            pendingReveal = false;
         }
     }
 
@@ -563,6 +577,20 @@ public sealed class ColumnBrowser : Control
                 e.Handled = true;
                 break;
         }
+    }
+
+    /// <summary>The column that would have the focus if this pane did, or -1.</summary>
+    private static int FindActiveColumnIndex(IReadOnlyList<ColumnVm>? columns)
+    {
+        for (var i = 0; i < (columns?.Count ?? 0); i++)
+        {
+            if (columns![i].IsActiveInUnfocusedPane)
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     private static int FindFocusedColumnIndex(IReadOnlyList<ColumnVm>? columns)

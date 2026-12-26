@@ -10,6 +10,15 @@ namespace Zurari.Controls;
 /// <param name="Widths">Column widths by column index; columns past its end have the default width.</param>
 public sealed record ColumnBrowserLayout(double HorizontalOffset, ImmutableArray<double> Widths)
 {
-    /// <summary>Scrolled fully left, every column at the default width.</summary>
-    public static ColumnBrowserLayout Default { get; } = new(0, []);
+    /// <summary>
+    /// For a pane that has not been shown yet: every column at the default width, scrolled only as far
+    /// as its active column needs.
+    /// </summary>
+    public static ColumnBrowserLayout Default { get; } = new(0, []) { RevealsActiveColumn = true };
+
+    /// <summary>
+    /// Whether <see cref="HorizontalOffset"/> gives way to the active column of a pane without the
+    /// focus too. Not so for a captured one: it is where the user left that pane.
+    /// </summary>
+    public bool RevealsActiveColumn { get; init; }
 }
